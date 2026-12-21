@@ -189,17 +189,23 @@ func TestEscQuits(t *testing.T) {
 	}
 }
 
-func TestCtrlCQuits(t *testing.T) {
-	m, dir := newTestModel(t)
+func TestCtrlCCancels(t *testing.T) {
+	m, _ := newTestModel(t)
 
 	next, cmd := m.Update(ctrlKey('c'))
 	m = next.(Model)
 
-	if !m.Quitting() || m.ChosenDir() != dir {
-		t.Errorf("ctrl+c did not quit cleanly: quitting=%v chosen=%q", m.Quitting(), m.ChosenDir())
+	if !m.Quitting() || !m.Cancelled() {
+		t.Errorf("ctrl+c: quitting=%v cancelled=%v, want both true", m.Quitting(), m.Cancelled())
+	}
+	if m.ChosenDir() != "" {
+		t.Errorf("ChosenDir() = %q, want empty (cancel reports no directory)", m.ChosenDir())
 	}
 	if cmd == nil {
-		t.Error("expected a quit command")
+		t.Fatal("expected a quit command")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Errorf("command produced %T, want tea.QuitMsg", cmd())
 	}
 }
 

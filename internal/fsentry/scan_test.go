@@ -270,3 +270,67 @@ func TestScanDirSpecialCharacters(t *testing.T) {
 		t.Errorf("entry %q was not listed", name)
 	}
 }
+
+func TestScanDirSymlinkToDirectoryIsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real")
+	mustMkdir(t, target)
+	mustWrite(t, filepath.Join(target, "inside.txt"), []byte("x"))
+	mustWrite(t, filepath.Join(dir, "afile.txt"), []byte("12345"))
+
+	link := filepath.Join(dir, "zlink")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks not supported on this platform: %v", err)
+	}
+
+	listing, err := ScanDir(dir, nil, SortNameAsc)
+	if err != nil {
+		t.Fatalf("ScanDir: %v", err)
+	}
+
+	entry := findEntry(listing.Entries, "zlink")
+	if entry == nil {
+		t.Fatal("missing zlink")
+	}
+	if entry.Kind != KindDir || !entry.IsDirLike() {
+		t.Errorf("link kind = %v, want dir", entry.Kind)
+	}
+	if !entry.Attrs.Directory || !entry.Attrs.Symlink {
+		t.Errorf("link attrs = %+v, want Directory and Symlink", entry.Attrs)
+	}
+	if listing.NumDirs != 2 {
+		t.Errorf("NumDirs = %d, want 2 (real + link)", listing.NumDirs)
+	}
+	if listing.TotalBytes != 5 {
+		t.Errorf("TotalBytes = %d, want 5 (the link is not a file)", listing.TotalBytes)
+	}
+
+	// Directories (including the link) sort before files.
+	names := make([]string, len(listing.Entries))
+	for i, e := range listing.Entries {
+		names[i] = e.Name
+	}
+	if want := []string{"real", "zlink", "afile.txt"}; !slices.Equal(names, want) {
+		t.Errorf("order = %v, want %v", names, want)
+	}
+}
+
+func TestScanDirBrokenSymlinkKeepsKind(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "dangling")
+	if err := os.Symlink(filepath.Join(dir, "missing-target"), link); err != nil {
+		t.Skipf("symlinks not supported on this platform: %v", err)
+	}
+
+	listing, err := ScanDir(dir, nil, SortNameAsc)
+	if err != nil {
+		t.Fatalf("ScanDir: %v", err)
+	}
+	entry := findEntry(listing.Entries, "dangling")
+	if entry == nil {
+		t.Fatal("missing dangling link")
+	}
+	if entry.Kind != KindSymlink || !entry.Attrs.Symlink {
+		t.Errorf("broken link = %v %+v, want a symlink entry", entry.Kind, entry.Attrs)
+	}
+}

@@ -156,6 +156,26 @@ func TestPowerShellWrapperIgnoresFailure(t *testing.T) {
 	runWrapper(t, shell, wrapper, mock, start, target, start)
 }
 
+// TestPowerShellWrapperCancelLeavesLocation covers Ctrl+C: jcd exits 0 without
+// writing anything to stdout, and the wrapper must leave the location alone.
+func TestPowerShellWrapperCancelLeavesLocation(t *testing.T) {
+	shell := findPowerShell(t)
+	wrapper := wrapperPath(t)
+
+	dir := t.TempDir()
+	start := filepath.Join(dir, "start")
+	target := filepath.Join(dir, "target")
+	for _, p := range []string{start, target} {
+		if err := os.Mkdir(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mock := writeMock(t, dir, "exit 0\n")
+
+	runWrapper(t, shell, wrapper, mock, start, target, start)
+}
+
 func TestPowerShellWrapperRejectsInvalidTarget(t *testing.T) {
 	shell := findPowerShell(t)
 	wrapper := wrapperPath(t)

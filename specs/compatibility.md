@@ -1,8 +1,8 @@
 # JCD — Legacy Compatibility
 
 - **Status:** Draft
-- **Version:** 1.3.2
-- **Last updated:** 2026-11-11
+- **Version:** 1.4.0
+- **Last updated:** 2026-12-21
 
 This document maps the PowerBASIC legacy application (`legacy-app/`) to the Go
 port and records every deliberate behavioural difference.
@@ -25,13 +25,14 @@ port and records every deliberate behavioural difference.
 | Require console ≥ 80×20 | Same requirement, exit code `3`. |
 | `ScanDir` with NORMAL+HIDDEN+SYSTEM+SUBDIR | `fsentry.ScanDir` via `os.ReadDir` (all entries). |
 | Six sort modes, dirs first | `fsentry.SortMode` / `Sort`. |
-| Type-to-search with 1 s reset | **Explicit `/` search mode** (deliberate change). |
+| Type-to-search with 1 s reset | **Visible search mode** opened with F3 or by typing (deliberate change). |
 | Tab cycles search matches | Same, wrapping. |
 | Attribute mask `d l r h s a c i e` | `fsentry.Attributes.Mask()` (identical order). |
 | `HumanFileSize` (divide while > 1024) | Standard IEC units (deliberate change; see §3.6). |
 | Drive screen `C:`–`Z:` | `platform.Drives()` (Windows); `/` elsewhere. |
-| Enter opens file via `ShellExecute` | `platform.OpenFile()` (`cmd /c start`, `open`, `xdg-open`). |
-| `version*OK*path` output | **Single path line on stdout + exit code** (deliberate change). |
+| Enter opens file via `ShellExecute` | `platform.OpenFile()`: `ShellExecuteW` on Windows (as legacy), `open` / `xdg-open` elsewhere. Executables ask for confirmation first (deliberate change; see §3.10). |
+| `version*OK*path` output | **Banner line + path line on stdout + exit code** (deliberate change). |
+| Backspace selects the first entry | **Backspace selects the directory just left** (deliberate change; see §3.9). |
 | `^`-escaping for cmd.exe batch | Not needed with the clean protocol. |
 | `KillParent`/`pb_proc.inc` | Removed; not used since legacy v1.07. |
 
@@ -39,10 +40,12 @@ port and records every deliberate behavioural difference.
 
 ### 3.1 Search UX
 The legacy app started a search on any printable key, with a silent one-second
-reset window, and `Tab` to cycle. The port uses an explicit `/` search mode
-with a visible input, `Enter` to jump, and `Tab` to cycle. This is more
-discoverable and removes the hidden timer. The port also folds accents before
-comparing, so searching `ima` matches `imágenes`.
+reset window, and `Tab` to cycle. The port keeps type-to-search but shows the
+query in a visible search mode (also reachable with `F3`), with no hidden
+timer: typing selects the first match, `Tab` cycles, `Enter` opens the selected
+match, and `Esc` cancels. `Enter` never opens an entry the query does not
+match. The port also folds accents before comparing, so searching `ima`
+matches `imágenes`.
 
 ### 3.2 Output protocol
 Legacy: `1.2*OK*C:\some\dir`, parsed by splitting on `*`. A path containing `*`
@@ -89,6 +92,21 @@ selects and groups them into Favorites, Recent, and Frequent sections. The
 legacy app had no equivalent. The history is persisted in its own
 `tracked.json` file, and long paths are middle-truncated at segment boundaries
 so the most distinguishing parts stay visible.
+
+### 3.9 Navigation and cancellation
+Backspace now selects the directory the user came from in the parent listing,
+and the drive list opens with the drive just left selected, so repeated
+Backspace presses keep the user's place. Ctrl+C now **cancels**: it quits
+without reporting a directory, so the shell stays where it was; Esc still
+quits and reports the current directory. Symbolic links and NTFS junctions to
+directories are navigable like directories.
+
+### 3.10 Opening files safely
+Like the legacy app, the port opens files with `ShellExecute`. Earlier Go
+releases (1.0–1.3) used `cmd /c start`, which let `cmd.exe` interpret
+characters such as `&` and `%` in file names; that is no longer possible.
+Opening an executable file now asks for confirmation (`Y` runs it, `N` or Esc
+does not), which the legacy app did not do.
 
 ## 4. Parity checklist
 

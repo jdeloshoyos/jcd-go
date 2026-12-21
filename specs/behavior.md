@@ -1,8 +1,8 @@
 # JCD — Behaviour Specification
 
 - **Status:** Draft
-- **Version:** 1.3.2
-- **Last updated:** 2026-11-11
+- **Version:** 1.4.0
+- **Last updated:** 2026-12-21
 
 This document defines exactly how the app behaves. It is the reference for the
 test suite.
@@ -18,10 +18,13 @@ The TUI is a small state machine:
 | `help`        | Help screen is displayed. |
 | `drive-select`| Windows drive-selection screen. |
 | `quick-access`| Quick Access popup for tracked directories. |
+| `confirm-run` | Confirmation prompt before launching an executable file. |
 
 Esc in `searching` returns to `browsing`; Esc in `browsing` quits. F1 toggles
 `help`. Backspace at a drive root switches to `drive-select`. F4 opens
 `quick-access` from `browsing`; Esc there closes it and returns to `browsing`.
+Enter on an executable file switches to `confirm-run`; answering returns to
+`browsing`. Ctrl+C cancels the session from **every** state (see §7.1).
 
 ## 2. Key bindings
 
@@ -32,13 +35,14 @@ Esc in `searching` returns to `browsing`; Esc in `browsing` quits. F1 toggles
 | `↑` / `↓`    | Move cursor one entry; scroll when at the view edge. |
 | `PgUp`/`PgDn`| Move cursor one page. |
 | `Home`/`End` | Jump to first/last entry. |
-| `Enter`      | Enter directory, or open file. |
-| `Backspace`  | Go to parent directory (or drive-select at a drive root). |
+| `Enter`      | Enter directory, or open file (executables ask first; see §2.6). |
+| `Backspace`  | Go to parent directory and select the directory just left (or drive-select at a drive root). |
 | `F1` / `?`   | Toggle help. |
 | `F2`         | Cycle sort mode. |
 | `F3`         | Enter search mode with an empty query. |
 | Any visible character | Enter search mode with that character as the query. |
 | `Esc`        | Quit and report the current directory. |
+| `Ctrl+C`     | Cancel: quit without reporting a directory. |
 
 Keys already bound to an action keep it: only visible, printable, non-space
 characters that are not otherwise mapped start a search (so `?` still toggles
@@ -53,7 +57,7 @@ character, which seeds the query.
 
 | Key     | Action |
 | ------- | ------ |
-| `Enter` | Open the selected entry (enter a directory or launch a file), then leave search mode. |
+| `Enter` | Open the selected match (enter a directory or launch a file), then leave search mode. With a query that matches nothing, Enter does nothing and search stays active; with an empty query, Enter leaves search without opening anything. |
 | `Tab`   | Jump to the next match, wrapping around. |
 | `Shift+Tab` | Jump to the previous match. |
 | `Esc`   | Cancel search mode; the selection is left where it is. |
@@ -77,6 +81,8 @@ character, which seeds the query.
 | `F1` / `?` | Toggle help; closing it returns here. |
 | `Esc`  | Quit and report the last browsed directory. |
 
+When the drive list opens, the drive that was just left is selected.
+
 ### 2.5 Quick Access
 
 | Key          | Action |
@@ -89,6 +95,32 @@ character, which seeds the query.
 | `F`          | Toggle the selected entry's favorite status. |
 | `Esc`        | Close the popup without navigating. |
 
+### 2.6 Launch confirmation
+
+Opening a file whose default action would run a program asks for confirmation
+first. The footer shows `Run "<name>"? This launches a program.` with the hint
+`[Y]=Run [N]/[Esc]=Cancel`; the file name is truncated first when space is
+short.
+
+| Key          | Action |
+| ------------ | ------ |
+| `Y`          | Launch the file, then return to `browsing`. |
+| `N` / `Esc`  | Do not launch; return to `browsing` with the status `not launched`. |
+| `Ctrl+C`     | Cancel the session. |
+| Any other key| Ignored; the prompt stays (Enter never confirms). |
+
+A file counts as executable when:
+
+- **Windows:** its extension is listed in `PATHEXT` (or, when `PATHEXT` is
+  unset, the Windows default `.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC`),
+  compared case-insensitively, or it is one of `.msi`, `.msp`, `.scr`, `.cpl`,
+  `.hta`, `.pif`, `.lnk`, `.reg`, whose default action also runs code or
+  changes the system. Only the last extension counts (`a.exe.txt` is not
+  executable).
+- **Unix:** it is a regular file with any execute permission bit set.
+
+The same rule applies when Enter is pressed in search mode.
+
 ## 3. Search semantics
 
 - Search is case- and diacritic-insensitive and matches **anywhere** in the
@@ -99,8 +131,10 @@ character, which seeds the query.
   nothing matches, the selection is left unchanged.
 - The matched substring is highlighted in every matching row (selected or not)
   while search mode is active.
-- `Enter` opens the selected entry — entering a directory or launching a file —
-  and leaves search mode.
+- `Enter` opens the selected match — entering a directory or launching a file —
+  and leaves search mode. It never opens an entry the query does not match:
+  with no matches it does nothing (search stays active and the status shows
+  `no matches`), and with an empty query it only leaves search mode.
 - `Tab` advances to the next match; after the last match it wraps to the first.
 - If there are no matches, the footer shows a zero match count and the
   selection is unchanged.
@@ -141,6 +175,12 @@ Rules that apply to every mode:
 - Entry row format:
   `<9-char attr mask> <YYYY/MM/DD HH:MM:SS> <name>[ (<size>)]`.
 - Drives show `<letter>:` followed by a drive-type label.
+- Symbolic links and NTFS junctions or mount points that point to a directory
+  are listed as directories: they sort and count with directories, Enter opens
+  them, and Backspace returns to the directory that contains the link. They
+  keep the `l` attribute and are drawn in the link style so they stay
+  distinguishable. A reparse point backed by a regular file is listed as a
+  file. Broken links stay link entries; Enter on one reports the failure.
 
 ### 5.1 Attribute mask
 
@@ -207,7 +247,7 @@ deliberate change from the legacy `KB`/`MB` formatting.
 
 ## 7. Exit and output protocol
 
-### 7.1 Success
+### 7.1 Success and cancellation
 
 The app restores the terminal, then writes **two lines** to stdout: a banner
 followed by the target path.
@@ -219,13 +259,22 @@ JCD Terminal Directory Navigator v<version>
 
 and exits with status `0`. Nothing else is written to stdout.
 
+**Cancellation.** Ctrl+C (from any state) quits without reporting a directory:
+the app writes **nothing** to stdout, records no visit, and exits with status
+`0`. The wrapper therefore leaves the shell's location unchanged. An interrupt
+signal behaves the same way.
+
+**Warnings.** A problem with the Quick Access history (see §12) is reported on
+stderr as `jcd: warning: …` before the interface starts; it never changes the
+exit status or stdout.
+
 ### 7.2 Failure
 
 Errors are written to stderr and the process exits non-zero:
 
 | Exit code | Meaning |
 | --------- | ------- |
-| `0`       | Success; banner and path written to stdout. |
+| `0`       | Success; banner and path written to stdout (or nothing, when cancelled). |
 | `1`       | Runtime error (e.g. cannot read directory). |
 | `2`       | Usage error (e.g. invalid argument). |
 | `3`       | Terminal too small. |
@@ -366,16 +415,42 @@ selected. There are no separate "recent" and "frequent" collections: all views
 are derived from this one list.
 
 - A visit is recorded whenever the app exits normally with a reported
-  directory (for example Esc, Ctrl+C, or Enter in Quick Access), just before the
-  banner and path are written to stdout.
+  directory (Esc, or Enter in Quick Access), just before the banner and path
+  are written to stdout. A cancelled session (Ctrl+C) records nothing.
 - If the directory is already tracked, its visit count is incremented and its
   last-visited time is updated; otherwise a new entry is created with a visit
   count of `1`.
 - At most 100 directories are kept. When the collection exceeds the limit, the
   lowest-ranked entries are removed, favoring favorites, then frequently used
   (higher visit count), then recently used directories.
-- Directories that no longer exist are skipped when the popup is built and
-  removed when the collection is saved.
+- Each tracked directory is classified as **present**, **gone**, or
+  **unknown**. It is *gone* only when the filesystem positively reports that it
+  does not exist (or is no longer a directory) while its volume root (`C:\`,
+  `\\server\share\`, or `/`) is reachable. Any other outcome — an unplugged
+  drive, a disconnected mapped drive, an offline share, an access error — is
+  *unknown*. Checks run concurrently and are bounded in time: 750 ms when the
+  popup is built and 2 s on exit; a check that has not finished counts as
+  unknown.
+- The popup hides directories that are gone and shows the rest, including
+  unknown ones.
+- On exit, before the visit is recorded, non-favorite directories that are gone
+  are removed. **Favorites are never removed automatically.**
+- The history file is written **atomically**: the new contents go to a
+  temporary file in the same directory, which then replaces `tracked.json`. A
+  crash never leaves a partial file.
+- Saving **merges** with the file on disk, so several JCD sessions running at
+  once do not overwrite each other. Relative to what a session last loaded or
+  saved: its new visits are added to the count on disk, the newest visit time
+  wins, a favorite flag it changed overrides the one on disk, entries added by
+  other sessions are kept, and entries it removed stay removed unless another
+  session changed them since.
+- A history file that cannot be parsed is **never overwritten**. It is renamed
+  to `tracked.json.corrupt-<UTC timestamp>` (for example
+  `tracked.json.corrupt-20261221T153000Z`), a warning is printed, and the
+  session starts with an empty history. If the file cannot be read at all, or
+  the rename fails, the file is left untouched, a warning is printed, and
+  nothing is saved during that session. If the file becomes unparseable while
+  a session runs, that session's save is skipped.
 - The history is stored separately from the configuration in
   `<UserConfigDir>/jcd/tracked.json` (`%AppData%\jcd\tracked.json` on Windows)
   as `{"directories": [...]}`. Each entry records `path`, `visit_count`,

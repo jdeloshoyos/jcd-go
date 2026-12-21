@@ -1,14 +1,17 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ JCD Help — 1.3.2                                                             │
+│ JCD Help — 1.4.0                                                             │
 │ by Jaime de los Hoyos M.                                                     │
 │                                                                              │
 │ Commands:                                                                    │
 │   Up / Down / PgUp / PgDn   Navigate the listing                             │
 │   Home / End                First / last entry                               │
 │   Enter                     Open a directory or file                         │
-│   Backspace                 Go up one level                                  │
-│                             (at a drive root: show the drive list)           │
-│   Esc                       Quit and report the current directory            │
+│                             (programs ask for confirmation first)            │
+│   Backspace                 Go up one level, selecting the folder            │
+│                             you came from (at a drive root: show             │
+│                             the drive list)                                  │
+│   Esc                       Quit and change to the current directory         │
+│   Ctrl+C                    Cancel: quit and stay where you were             │
 │   F1 or ?                   Toggle this help                                 │
 │   F2                        Cycle the sort mode                              │
 │   F3                        Start a search (or start typing)                 │
@@ -17,8 +20,5 @@
 │ Search:                                                                      │
 │   Matching ignores case and accents and matches anywhere in the name.        │
 │   Typing moves the selection to the first match.                             │
-│     Enter       Open the selected entry and leave search                     │
-│     Tab         Next match (wraps)                                           │
-│     Shift+Tab   Previous match                                               │
 │ [Up/Down/PgUp/PgDn]=Scroll  [F1]/[Esc]=Close                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯

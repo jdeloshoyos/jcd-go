@@ -1,8 +1,8 @@
 # JCD — Requirements
 
 - **Status:** Draft
-- **Version:** 1.3.2
-- **Last updated:** 2026-11-13
+- **Version:** 1.4.0
+- **Last updated:** 2026-12-21
 
 Requirement IDs are stable references used by the test suite and by
 [`compatibility.md`](compatibility.md).
@@ -30,6 +30,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-LIST-2`  | The listing reports the number of directories, the number of files, and the total size of regular files. |
 | `FR-LIST-3`  | An empty directory is displayed with zero entries and no errors. |
 | `FR-LIST-4`  | Each entry exposes name, kind (file/directory/symlink/drive), size, modification time, and attributes. |
+| `FR-LIST-5`  | Symbolic links and NTFS junctions/mount points that resolve to a directory are listed, counted, sorted, and entered as directories, keeping the `l` attribute and a distinct link style. Broken links remain link entries. |
 
 ### 1.3 Navigation
 
@@ -39,9 +40,10 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-NAV-2`  | PgUp/PgDn move the cursor by one visible page. |
 | `FR-NAV-3`  | Home/End jump to the first/last entry. |
 | `FR-NAV-4`  | Enter descends into the selected directory. |
-| `FR-NAV-5`  | Backspace moves to the parent directory and selects its first entry. |
+| `FR-NAV-5`  | Backspace moves to the parent directory and selects the directory it came from (the first entry when that directory is not listed). |
 | `FR-NAV-6`  | Backspace at a Windows drive root opens the drive-selection screen. |
 | `FR-NAV-7`  | Enter on the drive-selection screen navigates to the selected drive root. |
+| `FR-NAV-8`  | When the drive-selection screen opens, the drive that was just left is selected. |
 
 ### 1.4 Sorting
 
@@ -63,7 +65,8 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-SRCH-4`  | Esc cancels search mode without changing the selection. |
 | `FR-SRCH-5`  | A search with no matches leaves the selection unchanged and shows a zero match count. |
 | `FR-SRCH-6`  | The current search pattern is shown in the footer while searching. |
-| `FR-SRCH-7`  | Enter opens the selected entry (entering a directory or launching a file) and exits search mode. |
+| `FR-SRCH-7`  | Enter opens the selected match (entering a directory or launching a file) and exits search mode. |
+| `FR-SRCH-9`  | Enter never opens an entry the query does not match: with no matches it does nothing and search stays active; with an empty query it only exits search mode. |
 | `FR-SRCH-8`  | The matched substring is highlighted in every matching row while searching. |
 
 ### 1.6 Display
@@ -92,6 +95,8 @@ Requirement IDs are stable references used by the test suite and by
 | ------------ | ----------- |
 | `FR-OPEN-1`  | Enter on a regular file opens it with the operating system's default handler. |
 | `FR-OPEN-2`  | A failure to open a file is reported without terminating the app. |
+| `FR-OPEN-3`  | The file path is passed to the OS handler verbatim, without a command interpreter, so characters special to a shell (`&`, `^`, `%`, `(`, `)`, `!`, …) can never run commands or alter the path. On Windows the handler is `ShellExecuteW`. |
+| `FR-OPEN-4`  | Opening an executable file (Windows: a `PATHEXT` extension or `.msi`, `.msp`, `.scr`, `.cpl`, `.hta`, `.pif`, `.lnk`, `.reg`; Unix: any execute bit) requires explicit confirmation with `Y`; `N` or Esc declines and nothing is launched. |
 
 ### 1.9 Exit and shell integration
 
@@ -103,6 +108,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-EXIT-4`  | The output contains no UI escape sequences or decorations. |
 | `FR-EXIT-5`  | A PowerShell wrapper prints the banner and a "Changing current directory to …" line, then applies the returned path with `Set-Location`. |
 | `FR-EXIT-6`  | `--help` and `--version` prefix their stdout with an `Information` mode-selector line; the wrapper relays the remaining text verbatim (preserving blank lines) and changes no directory. |
+| `FR-EXIT-7`  | Ctrl+C cancels from any state: the app writes nothing to stdout, records no visit, and exits `0`, so the shell's location is unchanged. |
 
 ### 1.10 Configuration and mouse
 
@@ -121,7 +127,7 @@ Requirement IDs are stable references used by the test suite and by
 | ID         | Requirement |
 | ---------- | ----------- |
 | `FR-QA-1`  | F4 opens a single scrollable Quick Access popup from browsing, grouped into Favorites, Recent, and Frequent sections. |
-| `FR-QA-2`  | Every normal exit that reports a directory records a visit: existing entries increment their visit count and timestamp; new entries start at `1`. |
+| `FR-QA-2`  | Every normal exit that reports a directory records a visit: existing entries increment their visit count and timestamp; new entries start at `1`. A cancelled session records nothing. |
 | `FR-QA-3`  | The tracked collection is capped at 100 directories, evicting the lowest-ranked entries and favoring favorites, then frequent, then recent entries. |
 | `FR-QA-4`  | Favorites shows all favorites; Recent shows the 10 most recently visited non-favorites; Frequent shows the 10 most visited non-favorites. A directory appears in only one section. |
 | `FR-QA-5`  | Up/Down move between directory entries, skipping section headers; PgUp/PgDn and Home/End also move the selection. |
@@ -130,6 +136,9 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-QA-8`  | Favorite entries show a `★` indicator; non-favorites do not. |
 | `FR-QA-9`  | Long paths are middle-truncated at segment boundaries, preserving the beginning and end and replacing removed middle segments with `...`. |
 | `FR-QA-10` | The tracked history is persisted separately from the configuration in `<UserConfigDir>/jcd/tracked.json`. |
+| `FR-QA-11` | The history file is written atomically, and saving merges with the file on disk so concurrent sessions do not lose each other's visits or favorite changes. |
+| `FR-QA-12` | A history file that cannot be parsed is preserved as `tracked.json.corrupt-<timestamp>` and never overwritten; an unreadable file is left untouched and the session does not save. Either case prints a warning on stderr and does not prevent navigation. |
+| `FR-QA-13` | Only non-favorite directories that are positively known to be gone (missing while their volume root is reachable) are removed automatically; favorites and unreachable locations are kept. Existence checks run concurrently with a time bound, so offline locations never block the interface or the exit. |
 
 ### 1.12 Installation and distribution
 

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -24,6 +25,11 @@ const (
 	quickPopupMinWidth = 40
 )
 
+// quickProbeTimeout bounds how long building the Quick Access list waits for
+// existence checks, so an offline share cannot freeze the interface. Entries
+// whose check has not finished are shown.
+const quickProbeTimeout = 750 * time.Millisecond
+
 // openQuickAccess builds the list from the tracked directories and shows it.
 func (m *Model) openQuickAccess() {
 	if m.history == nil {
@@ -45,15 +51,28 @@ func (m *Model) closeQuickAccess() {
 }
 
 // buildQuickRows flattens the favorites, recent, and frequent sections into a
-// single navigable list, skipping directories that no longer exist.
+// single navigable list, skipping directories that are known to be gone.
+// Directories whose existence cannot be determined (for example on an offline
+// share) are still shown.
 func (m *Model) buildQuickRows() {
 	m.quickRows = m.quickRows[:0]
 	favorites, recent, frequent := m.history.Sections()
 
+	var states map[string]history.PathState
+	if m.probePath != nil {
+		var paths []string
+		for _, group := range [][]history.TrackedDirectory{favorites, recent, frequent} {
+			for _, d := range group {
+				paths = append(paths, d.Path)
+			}
+		}
+		states = history.ProbeAll(paths, m.probePath, quickProbeTimeout)
+	}
+
 	add := func(title string, dirs []history.TrackedDirectory) {
 		visible := make([]history.TrackedDirectory, 0, len(dirs))
 		for _, d := range dirs {
-			if m.dirExists != nil && !m.dirExists(d.Path) {
+			if states[d.Path] == history.PathGone {
 				continue
 			}
 			visible = append(visible, d)
@@ -211,7 +230,7 @@ func (m *Model) focusQuickPath(path string) {
 func (m Model) updateQuickAccess(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
-		return m.quit()
+		return m.cancel()
 	case "esc", "f4":
 		m.closeQuickAccess()
 		return m, nil

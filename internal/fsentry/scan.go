@@ -62,12 +62,14 @@ func ScanDir(dir string, attr AttrFunc, mode SortMode) (*Listing, error) {
 		if attr != nil {
 			entry.Attrs = attr(entry.Path, info)
 		}
+		linked := resolveLink(&entry, info)
+
 		// Keep the kind and mask consistent even with a zero or partial
 		// attribute provider.
 		if entry.Kind == KindDir {
 			entry.Attrs.Directory = true
 		}
-		if entry.Kind == KindSymlink {
+		if entry.Kind == KindSymlink || linked {
 			entry.Attrs.Symlink = true
 		}
 
@@ -84,6 +86,32 @@ func ScanDir(dir string, attr AttrFunc, mode SortMode) (*Listing, error) {
 
 	Sort(listing.Entries, listing.SortMode)
 	return listing, nil
+}
+
+// resolveLink follows symlinks and other reparse points (such as NTFS
+// junctions and mount points, which Go reports as irregular files) so they
+// behave like what they point to. A link to a directory becomes a directory
+// entry; an irregular entry backed by a regular file becomes a file entry. It
+// reports whether the entry is a directory reached through a link. Broken or
+// unreadable links keep their original kind.
+func resolveLink(entry *Entry, info os.FileInfo) bool {
+	if info.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+		return false
+	}
+	target, err := os.Stat(entry.Path)
+	if err != nil {
+		return false
+	}
+	switch {
+	case target.IsDir():
+		entry.Kind = KindDir
+		entry.Size = 0
+		return true
+	case entry.Kind == KindOther && target.Mode().IsRegular():
+		entry.Kind = KindFile
+		entry.Size = target.Size()
+	}
+	return false
 }
 
 func kindOf(info os.FileInfo) Kind {

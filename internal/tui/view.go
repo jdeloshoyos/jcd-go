@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -143,6 +144,11 @@ func (m Model) renderEntry(e fsentry.Entry, selected bool) string {
 func (m Model) nameStyle(e fsentry.Entry) lipgloss.Style {
 	switch e.Kind {
 	case fsentry.KindDir:
+		if e.Attrs.Symlink {
+			// A directory reached through a symlink or junction: navigable like
+			// a directory, but styled as a link so it stays distinguishable.
+			return m.theme.Link
+		}
 		return m.theme.Dir
 	case fsentry.KindSymlink:
 		return m.theme.Link
@@ -176,6 +182,9 @@ func (m Model) renderFooter() string {
 	if m.state == StateSearching {
 		return m.renderSearchFooter()
 	}
+	if m.state == StateConfirmRun {
+		return m.renderConfirmFooter()
+	}
 	if m.status != "" {
 		return m.theme.Status.Width(m.width).Render(truncate(m.status, m.width, "…"))
 	}
@@ -196,6 +205,16 @@ func (m Model) renderSearchFooter() string {
 	left := "Search: " + m.search.View()
 	right := fmt.Sprintf("%s  [Enter]=Open [Tab]=Next [Esc]=Cancel", matchCountLabel(count))
 	return m.theme.Footer.Width(m.width).Render(twoColumn(left, right, m.width))
+}
+
+// renderConfirmFooter asks whether to launch the pending executable. The hint
+// stays visible; the file name is truncated first when space is short.
+func (m Model) renderConfirmFooter() string {
+	right := "[Y]=Run [N]/[Esc]=Cancel"
+	avail := m.width - lipgloss.Width(right) - 1 - len(`Run "" ? This launches a program.`)
+	name := truncate(filepath.Base(m.confirmPath), max(1, avail), "…")
+	left := fmt.Sprintf(`Run "%s"? This launches a program.`, name)
+	return m.theme.Status.Width(m.width).Render(twoColumn(left, right, m.width))
 }
 
 func matchCountLabel(n int) string {

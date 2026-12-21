@@ -45,7 +45,7 @@ func snapshotModel() Model {
 		help:      viewport.New(),
 		history:   history.New(""),
 		theme:     DefaultTheme(),
-		dirExists: func(string) bool { return true },
+		probePath: func(string) history.PathState { return history.PathPresent },
 		openFile:  func(string) error { return nil },
 	}
 }
@@ -74,6 +74,11 @@ func TestSnapshots(t *testing.T) {
 				SortMode: fsentry.SortNameAsc,
 			}
 			m.cursor = 0
+		}},
+		{"confirm_run", func(m *Model) {
+			m.cursor = 3
+			m.state = StateConfirmRun
+			m.confirmPath = "/demo/project/main.go"
 		}},
 		{"too_small", func(m *Model) {
 			m.width = 40

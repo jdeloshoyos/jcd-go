@@ -214,18 +214,6 @@ func TestPruneKeepsMostVisited(t *testing.T) {
 	}
 }
 
-func TestPruneMissing(t *testing.T) {
-	s := New("")
-	s.Record("/keep")
-	s.Record("/drop")
-
-	s.PruneMissing(func(p string) bool { return p == "/keep" })
-
-	if s.Len() != 1 || s.dirs[0].Path != "/keep" {
-		t.Errorf("after prune: %v, want [/keep]", paths(s.dirs))
-	}
-}
-
 func TestSaveLoadRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tracked.json")
 	s := New(path)

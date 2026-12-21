@@ -4,6 +4,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
@@ -39,6 +40,8 @@ const (
 	StateDriveSelect
 	// StateQuickAccess is the Quick Access popup.
 	StateQuickAccess
+	// StateConfirmRun asks for confirmation before launching an executable.
+	StateConfirmRun
 )
 
 // Options configures a new model.
@@ -76,15 +79,25 @@ type Model struct {
 	width  int
 	height int
 
-	status   string
-	quitting bool
-	chosen   string
+	status    string
+	quitting  bool
+	cancelled bool
+	chosen    string
 
-	theme     Theme
-	mouse     bool
-	dirExists func(string) bool
+	// confirmPath is the executable awaiting confirmation in StateConfirmRun.
+	confirmPath string
+
+	theme Theme
+	mouse bool
+
+	// probePath classifies tracked directories for Quick Access. Only
+	// directories known to be gone are hidden; unreachable ones are shown.
+	probePath history.Probe
 
 	openFile func(string) error
+	// isExecutable reports whether opening a file would launch a program, in
+	// which case Enter asks for confirmation first.
+	isExecutable func(string) bool
 }
 
 // New creates a model rooted at dir with the default options.
@@ -99,21 +112,19 @@ func NewWithOptions(dir string, opts Options) (Model, error) {
 		theme = DefaultTheme()
 	}
 	m := Model{
-		dir:      dir,
-		sortMode: opts.Sort.Normalize(),
-		state:    StateBrowsing,
-		width:    defaultWidth,
-		height:   defaultHeight,
-		search:   newSearchInput(),
-		help:     viewport.New(),
-		history:  opts.History,
-		theme:    theme,
-		mouse:    opts.Mouse,
-		dirExists: func(path string) bool {
-			info, err := os.Stat(path)
-			return err == nil && info.IsDir()
-		},
-		openFile: platform.OpenFile,
+		dir:          dir,
+		sortMode:     opts.Sort.Normalize(),
+		state:        StateBrowsing,
+		width:        defaultWidth,
+		height:       defaultHeight,
+		search:       newSearchInput(),
+		help:         viewport.New(),
+		history:      opts.History,
+		theme:        theme,
+		mouse:        opts.Mouse,
+		probePath:    history.StatProbe,
+		openFile:     platform.OpenFile,
+		isExecutable: platform.IsExecutable,
 	}
 	if m.history == nil {
 		m.history = history.New("")
@@ -146,6 +157,10 @@ func (m Model) ChosenDir() string { return m.chosen }
 
 // Quitting reports whether the user asked to quit.
 func (m Model) Quitting() bool { return m.quitting }
+
+// Cancelled reports whether the user quit with Ctrl+C. A cancelled session
+// reports no directory, so the shell stays where it is.
+func (m Model) Cancelled() bool { return m.cancelled }
 
 // State returns the active interaction mode.
 func (m Model) State() State { return m.state }
@@ -258,13 +273,44 @@ func (m *Model) openSelected() {
 	m.state = StateBrowsing
 }
 
+// openEntry opens a file with its default handler. Files that would launch a
+// program ask for confirmation first (see StateConfirmRun).
 func (m *Model) openEntry(e fsentry.Entry) {
-	if err := m.openFile(e.Path); err != nil {
+	if m.isExecutable != nil && m.isExecutable(e.Path) {
+		m.confirmPath = e.Path
+		m.state = StateConfirmRun
+		m.status = ""
+		return
+	}
+	m.launch(e.Path)
+}
+
+func (m *Model) launch(path string) {
+	if err := m.openFile(path); err != nil {
 		m.status = "open: " + err.Error()
 	}
 }
 
+// confirmRun launches the executable awaiting confirmation.
+func (m *Model) confirmRun() {
+	path := m.confirmPath
+	m.confirmPath = ""
+	m.state = StateBrowsing
+	m.status = ""
+	m.launch(path)
+}
+
+// declineRun abandons the pending launch.
+func (m *Model) declineRun() {
+	m.confirmPath = ""
+	m.state = StateBrowsing
+	m.status = "not launched"
+}
+
+// goUp moves to the parent directory and selects the directory it came from,
+// so repeated Backspace presses keep the user's place.
 func (m *Model) goUp() {
+	child := filepath.Base(m.dir)
 	parent := filepath.Dir(m.dir)
 	if parent == m.dir {
 		m.enterDriveSelect()
@@ -272,7 +318,30 @@ func (m *Model) goUp() {
 	}
 	if err := m.loadDir(parent); err != nil {
 		m.status = err.Error()
+		return
 	}
+	m.selectName(child)
+}
+
+// selectName moves the cursor to the entry called name, if present. Names are
+// compared case-insensitively on Windows, where the filesystem is.
+func (m *Model) selectName(name string) {
+	if m.listing == nil || name == "" {
+		return
+	}
+	for i, e := range m.listing.Entries {
+		if sameName(e.Name, name) {
+			m.setCursor(i)
+			return
+		}
+	}
+}
+
+func sameName(a, b string) bool {
+	if filepath.Separator == '\\' {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 func (m *Model) enterDriveSelect() {
@@ -292,6 +361,8 @@ func (m *Model) enterDriveSelect() {
 	m.offset = 0
 	m.state = StateDriveSelect
 	m.status = ""
+	// Select the drive that was just left.
+	m.selectName(filepath.VolumeName(m.dir))
 }
 
 func (m *Model) cycleSort() {

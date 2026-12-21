@@ -14,9 +14,12 @@ Commands:
   Up / Down / PgUp / PgDn   Navigate the listing
   Home / End                First / last entry
   Enter                     Open a directory or file
-  Backspace                 Go up one level
-                            (at a drive root: show the drive list)
-  Esc                       Quit and report the current directory
+                            (programs ask for confirmation first)
+  Backspace                 Go up one level, selecting the folder
+                            you came from (at a drive root: show
+                            the drive list)
+  Esc                       Quit and change to the current directory
+  Ctrl+C                    Cancel: quit and stay where you were
   F1 or ?                   Toggle this help
   F2                        Cycle the sort mode
   F3                        Start a search (or start typing)
@@ -25,7 +28,8 @@ Commands:
 Search:
   Matching ignores case and accents and matches anywhere in the name.
   Typing moves the selection to the first match.
-    Enter       Open the selected entry and leave search
+    Enter       Open the selected match and leave search
+                (does nothing when nothing matches)
     Tab         Next match (wraps)
     Shift+Tab   Previous match
     Esc         Cancel the search
@@ -38,6 +42,12 @@ Quick Access (F4):
     Enter       Jump to the directory and quit (the shell enters it)
     F           Toggle the selected entry's favorite status
     Esc         Close the popup without navigating
+
+Launching programs:
+  Enter on an executable file (any PATHEXT extension such as .exe,
+  .bat, or .cmd, plus .msi, .lnk, .reg, and similar) asks first:
+    Y           Run it
+    N / Esc     Do not run it
 
 Sort modes (F2):
   Name / Date / Size, ascending and descending. Directories always
@@ -55,9 +65,13 @@ Entry attributes:
   e = Encrypted
 
 Drives:
-  Backspace at a drive root shows the system drives. Select one and
-  press Enter to open its root. Esc quits and keeps the last browsed
-  directory.
+  Backspace at a drive root shows the system drives, with the drive
+  you left selected. Press Enter to open a drive's root. Esc quits
+  and keeps the last browsed directory.
+
+Links:
+  Symbolic links and junctions to directories are listed and opened
+  like directories, and are marked with "l" in the attributes.
 
 Configuration:
   An optional config.json can select the theme ("default" or "mono"),

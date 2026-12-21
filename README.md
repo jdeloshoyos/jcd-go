@@ -7,11 +7,11 @@ filesystem with the keyboard, and — on exit — reports the final directory ba
 to a thin shell wrapper so the wrapper can change the shell's working
 directory.
 
-> **Status:** released (`1.3.2`). The interactive TUI is implemented:
-> browsing, navigation, sort cycling, search, file opening, a scrollable help
-> screen, drive selection, a Quick Access popup for tracked directories,
-> themes, optional mouse support, configuration, and the PowerShell `cd`
-> integration.
+> **Status:** released (`1.4.0`). The interactive TUI is implemented:
+> browsing, navigation, sort cycling, search, file opening (with confirmation
+> before launching programs), a scrollable help screen, drive selection, a
+> Quick Access popup for tracked directories, themes, optional mouse support,
+> configuration, and the PowerShell `cd` integration.
 
 ## Requirements
 
@@ -159,6 +159,13 @@ is stored separately in `%AppData%\jcd\tracked.json`, next to the config file,
 so the user-authored configuration is never rewritten. Up to 100 directories
 are kept, favoring favorites, then frequently used, then recently used entries.
 
+The history is written atomically and merged on save, so several JCD windows
+can run at once without losing each other's changes. Favorites are never
+removed automatically, and directories on drives or shares that are currently
+unavailable are kept. If `tracked.json` is ever unreadable, JCD keeps a copy as
+`tracked.json.corrupt-<timestamp>`, prints a warning, and starts a fresh
+history instead of overwriting it.
+
 ## Keys
 
 | Key | Action |
@@ -166,8 +173,8 @@ are kept, favoring favorites, then frequently used, then recently used entries.
 | Up / Down | Move the cursor |
 | PgUp / PgDn | Move one page |
 | Home / End | First / last entry |
-| Enter | Enter a directory or open a file |
-| Backspace | Go to the parent directory (drive list at a drive root) |
+| Enter | Enter a directory or open a file (programs ask for confirmation) |
+| Backspace | Go to the parent directory, selecting the folder you came from (drive list at a drive root) |
 | F1 / ? | Toggle the help screen |
 | F2 | Cycle sort mode (Name/Date/Size × Asc/Desc) |
 | F3 | Enter search mode (typing selects the first match) |
@@ -180,7 +187,15 @@ are kept, favoring favorites, then frequently used, then recently used entries.
 | Enter (Quick Access) | Jump to the directory and quit |
 | F (Quick Access) | Toggle the selected entry's favorite status |
 | Esc (Quick Access) | Close the popup |
-| Esc | Quit and report the current directory |
+| Y (launch prompt) | Run the selected program |
+| N / Esc (launch prompt) | Do not run it |
+| Esc | Quit and change to the current directory |
+| Ctrl+C | Cancel: quit and stay in the original directory |
+
+Enter on an executable file (any extension in `PATHEXT`, such as `.exe`,
+`.bat`, or `.cmd`, plus `.msi`, `.msp`, `.scr`, `.cpl`, `.hta`, `.pif`, `.lnk`,
+and `.reg`) asks before launching it. Symbolic links and junctions to
+directories are opened like directories.
 
 ## Test
 
@@ -241,4 +256,4 @@ modified.
 ## Versioning
 
 The project follows [semantic versioning](https://semver.org/). The current
-version is `1.3.2`.
+version is `1.4.0`.

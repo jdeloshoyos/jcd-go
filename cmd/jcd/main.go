@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -13,6 +14,10 @@ import (
 	"jcd-go/internal/tui"
 	"jcd-go/internal/version"
 )
+
+// pruneTimeout bounds the existence checks made on exit, so an offline share
+// cannot delay the directory change.
+const pruneTimeout = 2 * time.Second
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -78,11 +83,12 @@ func run(args []string) int {
 		return cli.ExitTooSmall
 	}
 
-	historyPath := config.HistoryPath()
-	store := history.New(historyPath)
-	if err := store.Load(); err != nil {
-		// A corrupt or unreadable history must not prevent navigation.
-		store = history.New(historyPath)
+	// A corrupt or unreadable history must not prevent navigation, and must
+	// never be silently overwritten: LoadOrRecover keeps a copy of a corrupt
+	// file and makes the store read-only when the file cannot be read.
+	store := history.New(config.HistoryPath())
+	if notice := store.LoadOrRecover(); notice != "" {
+		fmt.Fprintf(os.Stderr, "jcd: warning: %s\n", notice)
 	}
 
 	model, err := tui.NewWithOptions(dir, tui.Options{
@@ -109,17 +115,23 @@ func run(args []string) int {
 	}
 
 	m, ok := final.(tui.Model)
-	if !ok || m.ChosenDir() == "" {
+	if !ok {
+		fmt.Fprintln(os.Stderr, "jcd: internal error: unexpected final model")
+		return cli.ExitError
+	}
+	if m.Cancelled() {
+		// Ctrl+C: leave the shell where it is and record nothing.
+		return cli.ExitOK
+	}
+	if m.ChosenDir() == "" {
 		return cli.ExitError
 	}
 
 	// Record the completed selection so Quick Access can offer it later, and
-	// drop entries whose directories no longer exist. History is best effort:
-	// a failure must not stop the shell from changing directory.
-	store.PruneMissing(func(path string) bool {
-		info, err := os.Stat(path)
-		return err == nil && info.IsDir()
-	})
+	// drop non-favorite entries whose directories are known to be gone.
+	// History is best effort: a failure must not stop the shell from changing
+	// directory.
+	store.PruneGone(history.StatProbe, pruneTimeout)
 	store.Record(m.ChosenDir())
 	_ = store.Save()
 

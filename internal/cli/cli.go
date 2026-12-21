@@ -116,7 +116,8 @@ cycle sort modes, F3 to search (or just start typing), F4 for Quick Access,
 and F1 (or ?) for help.
 
 Esc quits and prints the final directory to stdout so a shell wrapper (for
-example scripts/jcd.ps1) can change into it.
+example scripts/jcd.ps1) can change into it. Ctrl+C cancels: it quits without
+printing a directory, so the shell stays where it was.
 
 Configuration:
   An optional JSON file selects the theme, initial sort, and mouse support.

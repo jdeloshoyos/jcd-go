@@ -4,6 +4,8 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+
+	"jcd-go/internal/fsentry"
 )
 
 // Update implements tea.Model.
@@ -33,6 +35,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateDriveSelect(msg)
 		case StateQuickAccess:
 			return m.updateQuickAccess(msg)
+		case StateConfirmRun:
+			return m.updateConfirmRun(msg)
 		default:
 			return m.updateBrowsing(msg)
 		}
@@ -104,7 +108,9 @@ func (m Model) updateBrowsing(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg.String() {
-	case "ctrl+c", "esc":
+	case "ctrl+c":
+		return m.cancel()
+	case "esc":
 		return m.quit()
 	case "up":
 		m.move(-1)
@@ -163,7 +169,9 @@ func (m Model) updateDriveSelect(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg.String() {
-	case "ctrl+c", "esc":
+	case "ctrl+c":
+		return m.cancel()
+	case "esc":
 		return m.quit()
 	case "up":
 		m.move(-1)
@@ -190,11 +198,22 @@ func (m Model) updateDriveSelect(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) updateSearching(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
-		return m.quit()
+		return m.cancel()
 	case "esc":
 		m.exitSearch()
 		return m, nil
 	case "enter":
+		query := m.search.Value()
+		if query == "" {
+			// Nothing was searched for: leave search without opening anything.
+			m.exitSearch()
+			return m, nil
+		}
+		if m.listing == nil || len(fsentry.Matches(m.listing.Entries, query)) == 0 {
+			// Never open an entry the query does not match.
+			m.status = "no matches"
+			return m, nil
+		}
 		m.exitSearch()
 		m.enter()
 		return m, nil
@@ -215,7 +234,7 @@ func (m Model) updateSearching(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) updateHelp(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
-		return m.quit()
+		return m.cancel()
 	case "esc", "f1", "?":
 		m.closeHelp()
 		return m, nil
@@ -226,8 +245,32 @@ func (m Model) updateHelp(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// updateConfirmRun handles the launch confirmation: only an explicit "y"
+// launches the program; "n" and Esc decline, and every other key is ignored.
+func (m Model) updateConfirmRun(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m.cancel()
+	case "y", "Y":
+		m.confirmRun()
+	case "n", "N", "esc":
+		m.declineRun()
+	}
+	return m, nil
+}
+
+// quit ends the session and reports the current directory to the shell.
 func (m Model) quit() (tea.Model, tea.Cmd) {
 	m.quitting = true
 	m.chosen = m.dir
+	return m, tea.Quit
+}
+
+// cancel ends the session without reporting a directory, so the shell stays
+// where it was and no visit is recorded.
+func (m Model) cancel() (tea.Model, tea.Cmd) {
+	m.quitting = true
+	m.cancelled = true
+	m.chosen = ""
 	return m, tea.Quit
 }

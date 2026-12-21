@@ -1,8 +1,8 @@
 # JCD — Architecture
 
 - **Status:** Draft
-- **Version:** 1.3.2
-- **Last updated:** 2026-11-13
+- **Version:** 1.4.0
+- **Last updated:** 2026-12-21
 
 ## 1. Technology stack
 
@@ -76,7 +76,11 @@ without creating an import cycle.
 - `SortMode` — the six legacy modes, with `String`, `Next`, and `Normalize`.
 - `Listing` — scan result with entries, directory count, and total file bytes.
 - `ScanDir(dir, AttrFunc, SortMode)` — reads a directory, builds entries,
-  computes summary counts, and sorts.
+  computes summary counts, and sorts. Symlinks and irregular entries (Go's
+  classification of NTFS junctions and mount points) are resolved with
+  `os.Stat`: a directory target makes the entry a `KindDir` with the
+  `Symlink` attribute; a regular-file target behind an irregular entry makes it
+  a `KindFile`.
 - `Sort`, `Matches`, `CountMatches`, `NthMatch`, `HumanFileSize` — pure
   helpers.
 
@@ -90,7 +94,13 @@ Follows the Elm architecture:
 
 - `Model` holds the current `Listing`, cursor/offset, sort mode, search query,
   active theme, mouse flag, the tracked-directory store, and the active state
-  (`browsing`, `searching`, `help`, `drive-select`, `quick-access`).
+  (`browsing`, `searching`, `help`, `drive-select`, `quick-access`,
+  `confirm-run`). OS actions are injected as functions (`openFile`,
+  `isExecutable`, `probePath`) so tests never launch programs or touch real
+  history locations.
+- Quitting has two outcomes: `quit` (Esc, Quick Access Enter) sets `ChosenDir`;
+  `cancel` (Ctrl+C) sets `Cancelled` and leaves `ChosenDir` empty. `cmd/jcd`
+  prints and records nothing for a cancelled session.
 - `Update` handles key, mouse, and resize messages, switching on state.
 - `View` renders the header, entry viewport, and footer with Lip Gloss and
   sets the terminal mouse mode when enabled.
@@ -119,13 +129,31 @@ because that is not portable (or possible) for a child process.
 ### 5.2 Tracked directories (`internal/history`)
 
 `history.Store` owns a single in-memory collection and its JSON file. It
-exposes `Load`, `Save`, `Record`, `ToggleFavorite`, `PruneMissing`, and
-`Sections`; the TUI derives the Favorites/Recent/Frequent views from
-`Sections`. `Sections` keeps favorites out of the Recent and Frequent views, so
-each directory appears in only one section. Recording deduplicates
+exposes `Load`, `LoadOrRecover`, `Save`, `Record`, `ToggleFavorite`,
+`PruneGone`, and `Sections`; the TUI derives the Favorites/Recent/Frequent views
+from `Sections`. `Sections` keeps favorites out of the Recent and Frequent
+views, so each directory appears in only one section. Recording deduplicates
 case-insensitively on Windows, updates the visit count and timestamp, and trims
 to the 100 best-ranked entries. The store is independent of the user-authored
 configuration file.
+
+- **Loading.** `Load` reports a parse failure as `ErrCorrupt`.
+  `LoadOrRecover` never fails: it renames a corrupt file to
+  `tracked.json.corrupt-<timestamp>`, or marks the store read-only (`Save`
+  returns `ErrReadOnly`) when the file cannot be read, and returns a notice
+  that `cmd/jcd` prints as a warning.
+- **Saving.** The store remembers the collection it last loaded or saved (its
+  *base*). `Save` re-reads the file, merges the changes made since the base
+  (visit deltas, newest timestamp, changed favorite flags, additions and
+  removals), and writes the result through a temporary file that is renamed
+  over the original (`writeAtomic`), retrying briefly if Windows reports the
+  target as busy. A file that has become unparseable is not replaced.
+- **Existence checks.** `PathState` is `PathPresent`, `PathGone`, or
+  `PathUnknown`. `StatProbe` reports *gone* only when `os.Stat` says the path
+  does not exist while its volume root is reachable. `ProbeAll` runs probes
+  concurrently with a deadline (unfinished probes are unknown). `PruneGone`
+  removes only non-favorite entries that are gone; the Quick Access popup
+  hides only gone entries.
 
 ## 6. Platform abstraction (`internal/platform`)
 
@@ -135,8 +163,10 @@ configuration file.
 | `attrs_unix.go`      | Map Unix mode bits/dotfiles to `fsentry.Attributes`. |
 | `drives_windows.go`  | Enumerate `C:`–`Z:` via `GetLogicalDrives`/`GetDriveTypeW`. |
 | `drives_unix.go`     | Return `/` as the single root. |
-| `open_windows.go`    | Open a file with `cmd /c start`. |
-| `open_unix.go`       | Open a file with `open` (macOS) or `xdg-open` (Linux). |
+| `open_windows.go`    | Open a file with `ShellExecuteW` (no command interpreter), COM-initialized on a locked OS thread. |
+| `open_unix.go`       | Open a file with `open` (macOS) or `xdg-open` (Linux), passing the path as a single argument. |
+| `exec_windows.go`    | `IsExecutable`: `PATHEXT` extensions plus other launchable types. |
+| `exec_unix.go`       | `IsExecutable`: regular files with an execute bit. |
 
 ## 7. Testing strategy
 
@@ -145,18 +175,24 @@ configuration file.
   search matching/nth-match, IEC size formatting, and attribute masks.
 - **Config tests** for defaults, missing/partial/invalid files, and sort parsing.
 - **History tests** for recording/upsert, Windows case-insensitive dedup,
-  favorite toggling, eviction ranking, missing-directory pruning, section
-  derivation, and JSON round-tripping.
+  favorite toggling, eviction ranking, section derivation, JSON
+  round-tripping, corrupt-file preservation, read-only fallback, atomic saves,
+  merging between concurrent sessions, and pruning that keeps favorites,
+  unreachable paths, and paths whose checks time out.
 - **Platform tests** for attribute mapping: raw Win32 bitmasks plus real
   read-only/hidden/symlink files on Windows; dotfiles, permissions, and
-  symlinks on Unix.
+  symlinks on Unix. Also: verbatim path hand-off to `ShellExecuteW` for names
+  containing `cmd.exe` metacharacters, `ShellExecuteW` error mapping,
+  executable detection, and real NTFS junctions in a scan.
 - **TUI tests** driven through `Update`: every key, state transitions, error
-  paths, Quick Access navigation/favorite toggling/enter-to-jump, and a
-  Program-level smoke test of the real Bubble Tea loop.
+  paths, Quick Access navigation/favorite toggling/enter-to-jump, Ctrl+C
+  cancellation from every state, Backspace returning to the origin directory,
+  search Enter with no matches, the launch confirmation, and Program-level
+  tests of the real Bubble Tea loop (Esc and Ctrl+C).
 - **Golden tests** for `View()` covering browsing, search, help, drives, Quick
-  Access, and small terminals.
-- **Integration tests** for the PowerShell wrapper: success, failure, and
-  special/Unicode paths.
+  Access, the launch confirmation, and small terminals.
+- **Integration tests** for the PowerShell wrapper: success, failure,
+  cancellation (no output), and special/Unicode paths.
 - **Benchmarks** for sorting, searching, and scanning large listings.
 - **CI matrix** on `windows-latest`, `ubuntu-latest`, and `macos-latest`, with
   a formatting gate and a race-detector run on Linux.
@@ -177,7 +213,7 @@ configuration file.
   (clearing the "Mark of the Web" so the wrapper runs under a normal execution
   policy), adds that directory to the User `PATH`, and appends a `jcd` function
   to `$PROFILE`. It is idempotent and never touches `%AppData%\jcd`.
-- Semantic versioning; the current release is `1.3.2`.
+- Semantic versioning; the current release is `1.4.0`.
 
 ## 9. Deliberate design decisions
 
