@@ -439,7 +439,7 @@ func (m Model) renderQuickAccess() string {
 
 	switch {
 	case m.quickRemove != "":
-		prompt := "Forget this favorite? [Y]=Forget [N]/[Esc]=Keep"
+		prompt := "Forget this favorite? [Y]=Forget [N/Esc]=Keep"
 		lines = append(lines, m.theme.Status.Render(padRight(truncate(prompt, innerWidth, "…"), innerWidth)))
 	case m.quickQuery != "":
 		footer := "[Bksp]=Edit [F2]=Favorite [Del]=Forget [Enter]=Go [Esc]=Clear"

@@ -112,7 +112,7 @@ func (m Model) renderHelp() string {
 	innerWidth := m.helpViewportWidth()
 
 	title := padRight(truncate("JCD Help — "+version.Version, innerWidth, "…"), innerWidth)
-	footer := padRight(truncate("[Up/Down/PgUp/PgDn]=Scroll  [F1]/[Esc]=Close", innerWidth, "…"), innerWidth)
+	footer := padRight(truncate("[Up/Down/PgUp/PgDn]=Scroll  [F1/Esc]=Close", innerWidth, "…"), innerWidth)
 
 	content := m.theme.HeaderPath.Render(title) + "\n" +
 		m.help.View() + "\n" +

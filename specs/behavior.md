@@ -102,7 +102,7 @@ When the drive list opens, the drive that was just left is selected.
 | Any visible character | Add it to the filter (see below). A space separates terms once the filter has a term. |
 | `Backspace`  | Delete the last character of the filter. |
 | `F2`         | Toggle the selected entry's favorite status. |
-| `Del`        | Forget the selected entry (remove it from the history). A favorite asks first: `Forget this favorite? [Y]=Forget [N]/[Esc]=Keep`; while asking, only `Y`, `N`, `Esc`, and `Ctrl+C` act. |
+| `Del`        | Forget the selected entry (remove it from the history). A favorite asks first: `Forget this favorite? [Y]=Forget [N/Esc]=Keep`; while asking, only `Y`, `N`, `Esc`, and `Ctrl+C` act. |
 | `Esc`        | Clear the filter if there is one; otherwise close the popup without navigating. |
 
 **Filtering.** Typing narrows the popup with the directory-jump rules of §13:
@@ -118,7 +118,7 @@ applied.
 
 Opening a file whose default action would run a program asks for confirmation
 first. The footer shows `Run "<name>"? This launches a program.` with the hint
-`[Y]=Run [N]/[Esc]=Cancel`; the file name is truncated first when space is
+`[Y]=Run [N/Esc]=Cancel`; the file name is truncated first when space is
 short.
 
 | Key          | Action |

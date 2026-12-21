@@ -300,7 +300,7 @@ func TestConfirmFooterNamesTheProgram(t *testing.T) {
 
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
 	footer := lines[len(lines)-1]
-	for _, want := range []string{`Run "setup.exe"?`, "[Y]=Run", "[N]/[Esc]=Cancel"} {
+	for _, want := range []string{`Run "setup.exe"?`, "[Y]=Run", "[N/Esc]=Cancel"} {
 		if !strings.Contains(footer, want) {
 			t.Errorf("footer %q does not contain %q", footer, want)
 		}
@@ -314,7 +314,7 @@ func TestConfirmFooterTruncatesLongNames(t *testing.T) {
 	m.confirmPath = filepath.Join(m.dir, strings.Repeat("very-long-name-", 10)+".exe")
 
 	footer := ansi.Strip(m.renderConfirmFooter())
-	if !strings.Contains(footer, "[Y]=Run [N]/[Esc]=Cancel") {
+	if !strings.Contains(footer, "[Y]=Run [N/Esc]=Cancel") {
 		t.Errorf("footer lost its key hint: %q", footer)
 	}
 	if w := ansi.StringWidth(footer); w > 80 {

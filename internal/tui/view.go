@@ -218,7 +218,7 @@ func (m Model) renderSearchFooter() string {
 // renderConfirmFooter asks whether to launch the pending executable. The hint
 // stays visible; the file name is truncated first when space is short.
 func (m Model) renderConfirmFooter() string {
-	right := "[Y]=Run [N]/[Esc]=Cancel"
+	right := "[Y]=Run [N/Esc]=Cancel"
 	avail := m.width - lipgloss.Width(right) - 1 - len(`Run "" ? This launches a program.`)
 	name := truncate(displaySafe(filepath.Base(m.confirmPath)), max(1, avail), "…")
 	left := fmt.Sprintf(`Run "%s"? This launches a program.`, name)

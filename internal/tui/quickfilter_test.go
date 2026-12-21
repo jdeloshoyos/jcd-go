@@ -201,7 +201,7 @@ func TestQuickAccessDeleteFavoriteAsksFirst(t *testing.T) {
 	if m.quickRemove != paths[0] {
 		t.Fatalf("quickRemove = %q, want alpha pending", m.quickRemove)
 	}
-	if !strings.Contains(ansi.Strip(m.render()), "Forget this favorite? [Y]=Forget [N]/[Esc]=Keep") {
+	if !strings.Contains(ansi.Strip(m.render()), "Forget this favorite? [Y]=Forget [N/Esc]=Keep") {
 		t.Error("the confirmation prompt is not shown")
 	}
 
