@@ -24,9 +24,9 @@ const (
 )
 
 // ModeInfo is the mode-selector line printed first on stdout for informational
-// output (--help, --version). The PowerShell wrapper detects it to tell
-// informational output apart from a directory-change result and relays the
-// rest verbatim. Keep it in sync with scripts/jcd.ps1.
+// output (--help, --version). The shell wrappers detect it to tell
+// informational output apart from a directory-change result and relay the
+// rest verbatim. Keep it in sync with scripts/jcd.ps1, jcd.cmd, and jcd.sh.
 const ModeInfo = "Information"
 
 // Action selects what the command should do after parsing arguments.
@@ -171,8 +171,8 @@ directory or file, Backspace to go up (the drive list at a drive root), F2 to
 cycle sort modes, F3 to search (or just start typing), F4 for Quick Access,
 and F1 (or ?) for help.
 
-Esc quits and prints the final directory to stdout so a shell wrapper (for
-example scripts/jcd.ps1) can change into it. Ctrl+C cancels: it quits without
+Esc quits and prints the final directory to stdout so the shell wrapper
+(jcd.ps1, jcd.cmd, or jcd.sh) can change into it. Ctrl+C cancels: it quits without
 printing a directory, so the shell stays where it was.
 
 Jump:
