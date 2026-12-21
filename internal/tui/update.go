@@ -142,9 +142,9 @@ func (m Model) updateBrowsing(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.setCursor(len(m.listing.Entries) - 1)
 		}
 	case "enter":
-		m.enter()
+		return m.with((*Model).enter)
 	case "backspace":
-		m.goUp()
+		return m.with((*Model).goUp)
 	case "f1", "?":
 		m.startHelp(StateBrowsing)
 	case "f2":
@@ -156,7 +156,7 @@ func (m Model) updateBrowsing(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+d":
 		m.toggleCurrentFavorite()
 	case "f5":
-		m.refresh()
+		return m.with((*Model).refresh)
 	case "f9":
 		m.openActions()
 	default:
@@ -209,11 +209,11 @@ func (m Model) updateDriveSelect(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.setCursor(len(m.listing.Entries) - 1)
 		}
 	case "enter":
-		m.openSelected()
+		return m.with((*Model).openSelected)
 	case "f1", "?":
 		m.startHelp(StateDriveSelect)
 	case "f5":
-		m.refresh()
+		return m.with((*Model).refresh)
 	}
 	return m, nil
 }
@@ -238,8 +238,7 @@ func (m Model) updateSearching(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.exitSearch()
-		m.enter()
-		return m, nil
+		return m.with((*Model).enter)
 	case "tab", "down":
 		m.jumpNextMatch(1)
 		return m, nil
@@ -296,4 +295,11 @@ func (m Model) cancel() (tea.Model, tea.Cmd) {
 	m.cancelled = true
 	m.chosen = ""
 	return m, tea.Quit
+}
+
+// with runs an operation that may produce a command and returns both results
+// in the form Update needs.
+func (m Model) with(op func(*Model) tea.Cmd) (tea.Model, tea.Cmd) {
+	cmd := op(&m)
+	return m, cmd
 }

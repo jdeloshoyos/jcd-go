@@ -113,19 +113,14 @@ func (m Model) renderActionsFooter() string {
 
 // refresh rescans the current directory, keeping the selection on the same
 // name when it still exists.
-func (m *Model) refresh() {
+func (m *Model) refresh() tea.Cmd {
 	if m.state == StateDriveSelect {
 		m.enterDriveSelect()
-		return
+		return nil
 	}
 	name := ""
 	if m.listing != nil && len(m.listing.Entries) > 0 {
 		name = m.listing.Entries[m.cursor].Name
 	}
-	if err := m.loadDir(m.dir); err != nil {
-		m.setError(err.Error())
-		return
-	}
-	m.selectName(name)
-	m.setStatus("refreshed")
+	return m.load(loadRequest{dir: m.dir, selectName: name, status: "refreshed"})
 }

@@ -2,7 +2,6 @@
 package tui
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -150,9 +149,11 @@ func NewWithOptions(dir string, opts Options) (Model, error) {
 	if m.history == nil {
 		m.history = history.New("")
 	}
-	if err := m.loadDir(dir); err != nil {
+	listing, err := fsentry.ScanDir(dir, platform.Attrs, m.sortMode)
+	if err != nil {
 		return Model{}, err
 	}
+	m.showListing(listing)
 	if opts.QuickAccessQuery != "" {
 		m.openQuickAccessWith(opts.QuickAccessQuery)
 	}
@@ -197,18 +198,6 @@ func (m Model) SortMode() fsentry.SortMode { return m.sortMode }
 
 // Listing returns the current listing.
 func (m Model) Listing() *fsentry.Listing { return m.listing }
-
-func (m *Model) loadDir(dir string) error {
-	listing, err := fsentry.ScanDir(dir, platform.Attrs, m.sortMode)
-	if err != nil {
-		return err
-	}
-	m.dir = listing.Dir
-	m.listing = listing
-	m.cursor = 0
-	m.offset = 0
-	return nil
-}
 
 func (m *Model) visibleRows() int {
 	rows := m.height - 3
@@ -261,40 +250,28 @@ func (m *Model) move(delta int) {
 	m.setCursor(m.cursor + delta)
 }
 
-func (m *Model) enter() {
+func (m *Model) enter() tea.Cmd {
 	if m.listing == nil || len(m.listing.Entries) == 0 {
-		return
+		return nil
 	}
 	e := m.listing.Entries[m.cursor]
 	switch e.Kind {
 	case fsentry.KindDir, fsentry.KindDrive:
-		if err := m.loadDir(e.Path); err != nil {
-			m.setError(err.Error())
-		}
+		return m.load(loadRequest{dir: e.Path})
 	case fsentry.KindSymlink:
-		if info, err := os.Stat(e.Path); err == nil && info.IsDir() {
-			if err := m.loadDir(e.Path); err != nil {
-				m.setError(err.Error())
-			}
-			return
-		}
-		m.openEntry(e)
+		return m.load(loadRequest{dir: e.Path, link: &e})
 	default:
 		m.openEntry(e)
+		return nil
 	}
 }
 
 // openSelected opens the highlighted entry in the drive list.
-func (m *Model) openSelected() {
+func (m *Model) openSelected() tea.Cmd {
 	if m.listing == nil || len(m.listing.Entries) == 0 {
-		return
+		return nil
 	}
-	e := m.listing.Entries[m.cursor]
-	if err := m.loadDir(e.Path); err != nil {
-		m.setError(err.Error())
-		return
-	}
-	m.state = StateBrowsing
+	return m.load(loadRequest{dir: m.listing.Entries[m.cursor].Path})
 }
 
 // openEntry opens a file with its default handler. Files that would launch a
@@ -333,18 +310,14 @@ func (m *Model) declineRun() {
 
 // goUp moves to the parent directory and selects the directory it came from,
 // so repeated Backspace presses keep the user's place.
-func (m *Model) goUp() {
+func (m *Model) goUp() tea.Cmd {
 	child := filepath.Base(m.dir)
 	parent := filepath.Dir(m.dir)
 	if parent == m.dir {
 		m.enterDriveSelect()
-		return
+		return nil
 	}
-	if err := m.loadDir(parent); err != nil {
-		m.setError(err.Error())
-		return
-	}
-	m.selectName(child)
+	return m.load(loadRequest{dir: parent, selectName: child})
 }
 
 // selectName moves the cursor to the entry called name, if present. Names are
