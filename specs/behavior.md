@@ -409,12 +409,31 @@ Errors are written to stderr and the process exits non-zero:
 | `3`       | Terminal too small. |
 | `4`       | Directory jump: no usable tracked directory matches (see §13). |
 
-### 7.3 Shell wrapper
+### 7.3 Shell wrappers
 
 A thin wrapper consumes the stdout lines and changes the parent shell's working
 directory. Because the wrapper captures stdout, the TUI renders to **stderr**;
 stdout carries only the banner and the path. The wrapper prints the banner and a
-confirmation line, then applies the path (the last line). For PowerShell:
+confirmation line, then applies the path (the last line).
+
+| Shell | Wrapper | How `jcd` reaches it |
+| ----- | ------- | -------------------- |
+| PowerShell | `scripts/jcd.ps1` | A `jcd` function in the profile, or `PATH`. |
+| cmd.exe | `scripts/jcd.cmd` | `PATH`. |
+| bash | `scripts/jcd.sh` | Sourced from `~/.bashrc`; defines a `jcd` function. |
+
+Every wrapper follows the same rules: arguments pass through unchanged; a
+non-zero exit status changes no directory (cmd.exe and bash return that status
+to the caller); empty output means a canceled session and changes nothing;
+informational output is relayed (§7.4); a target that is not a directory is
+reported on stderr; and `JCD_BIN` overrides the executable.
+
+`jcd.ps1` and `jcd.cmd` are installed in the same directory. PowerShell looks
+for aliases, then functions, then `.ps1` files before `.cmd` files, so typing
+`jcd` there never runs `jcd.cmd`, whose directory change would be lost.
+cmd.exe does not run `.ps1` files, so it always finds `jcd.cmd`.
+
+#### 7.3.1 PowerShell
 
 ```powershell
 $binary = if ($env:JCD_BIN) { $env:JCD_BIN } else { 'jcd_bin' }
@@ -474,8 +493,30 @@ The Go process never attempts to modify the parent shell's directory directly
 wrapper must therefore run in the caller's session (an alias or function in the
 PowerShell profile), not in a separate process.
 
-The repository ships this wrapper as `scripts/jcd.ps1`. `JCD_BIN` overrides the
-executable it invokes, which also makes the wrapper easy to test.
+#### 7.3.2 cmd.exe
+
+- The executable is `jcd_bin.exe` next to `jcd.cmd`, given by its full path;
+  when it is not there, `jcd_bin.exe` is searched on `PATH` only. The current
+  directory, which cmd.exe searches first, is never used, so a planted program
+  cannot run. System tools are called by their full path for the same reason.
+- stdout goes to a temporary file in `%TEMP%`, which is always deleted. This
+  keeps the exit status and avoids re-parsing the arguments.
+- The file is read as UTF-8 (`chcp 65001`) and the previous code page is
+  restored afterwards.
+- Delayed expansion is off, so `%`, `!`, `^`, and `&` in a path are literal.
+- The directory changes with `cd /d` after `endlocal`, because `endlocal`
+  restores the previous directory. No variable leaks into the session.
+- cmd.exe cannot use a UNC path as its current directory: the wrapper reports
+  `jcd: cmd.exe cannot change to the network path ...` and returns `1`.
+
+#### 7.3.3 bash
+
+- `jcd.sh` is sourced and defines the function `jcd`. It works with bash 3.2
+  and later.
+- The executable is `jcd_bin` next to `jcd.sh`, or on `PATH` when it is not
+  there.
+- The directory changes with the shell's own `cd`, so `cd -` returns to the
+  previous one.
 
 ### 7.4 Informational output
 
@@ -489,7 +530,7 @@ distinguishable, the executable writes a **mode-selector line** first on stdout:
 | *(anything else)* | Navigation result: a banner line followed by the target path, handled as in §7.3. |
 
 The marker string is defined once as `cli.ModeInfo` in the Go code and matched
-literally by the wrapper, so the two stay in sync. The wrapper consumes the
+literally by the wrappers, so they stay in sync. The wrapper consumes the
 marker line rather than relaying it, so `jcd --help` and `jcd --version` produce
 the same output as running the executable directly. Running the executable
 directly shows the marker, which keeps the protocol human-readable.

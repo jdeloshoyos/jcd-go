@@ -1,7 +1,5 @@
 //go:build windows
 
-// Package integration contains end-to-end tests that exercise the shell
-// wrapper contract.
 package integration
 
 import (
@@ -9,19 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate the test file")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
-}
 
 func findPowerShell(t *testing.T) string {
 	t.Helper()

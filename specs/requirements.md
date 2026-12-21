@@ -118,6 +118,9 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-EXIT-6`  | `--help` and `--version` prefix their stdout with an `Information` mode-selector line; the wrapper relays the remaining text verbatim (preserving blank lines) and changes no directory. |
 | `FR-EXIT-7`  | Ctrl+C cancels from any state: the app writes nothing to stdout, records no visit, and exits `0`, so the shell's location is unchanged. |
 | `FR-EXIT-8`  | A target path containing a line break is not reported; the app prints an error and exits `1`. |
+| `FR-EXIT-9`  | `jcd.cmd` gives cmd.exe the same behavior, for any directory name NTFS allows, without running programs from the current directory, changing the code page, or leaving files or variables behind. A UNC target is reported as an error. |
+| `FR-EXIT-10` | `jcd.sh` gives bash the same behavior through a `jcd` function. |
+| `FR-EXIT-11` | In PowerShell, `jcd` runs the PowerShell wrapper even when `jcd.cmd` is installed next to it. |
 
 ### 1.10 Configuration and mouse
 
@@ -183,17 +186,23 @@ Requirement IDs are stable references used by the test suite and by
 
 | ID            | Requirement |
 | ------------- | ----------- |
-| `FR-INST-1`   | Releases are distributed as a ZIP archive containing `install.ps1`, `jcd_bin.exe`, and `jcd.ps1` at the archive root. |
-| `FR-INST-2`   | `install.ps1` locates `jcd_bin.exe` and `jcd.ps1` next to itself via `$PSScriptRoot` and fails with a clear error if either is missing. |
+| `FR-INST-1`   | The Windows release is a ZIP archive containing `install.cmd`, `install.ps1`, `jcd_bin.exe`, `jcd.ps1`, and `jcd.cmd` at the archive root. |
+| `FR-INST-2`   | `install.ps1` locates `jcd_bin.exe`, `jcd.ps1`, and `jcd.cmd` next to itself via `$PSScriptRoot` and fails with a clear error, before changing anything, if any is missing. |
 | `FR-INST-3`   | The installer installs for the current user only, into `%LOCALAPPDATA%\Programs\JCD`, creating the directory if needed; it never requires administrator privileges. |
-| `FR-INST-4`   | The installer copies `jcd_bin.exe` and `jcd.ps1` into the installation directory, replacing existing files on upgrade. |
+| `FR-INST-4`   | The installer copies `jcd_bin.exe`, `jcd.ps1`, and `jcd.cmd` into the installation directory, replacing existing files on upgrade. |
 | `FR-INST-5`   | The installer adds the installation directory to the **User** `PATH` only, never the system `PATH`, without creating duplicates, and is safe to run repeatedly. Existing entries are preserved exactly: the value is read without expanding variables (`%USERPROFILE%\…` stays a reference) and written back with its original registry kind (`REG_EXPAND_SZ` stays `REG_EXPAND_SZ`). Duplicates are detected after expansion, case-insensitively, ignoring a trailing `\`. Running programs are notified of the change (`WM_SETTINGCHANGE`). |
 | `FR-INST-6`   | The installer adds the `jcd` integration function to the current user's `$PROFILE`, creating missing directories and files, preserving existing contents, avoiding duplicates, and is safe to run repeatedly. |
 | `FR-INST-7`   | The installer never removes user data; `%AppData%\jcd\config.json` and `%AppData%\jcd\tracked.json` are preserved across upgrades. |
 | `FR-INST-8`   | Already-configured conditions (existing installation directory, PATH entry, or profile block) are reported as informational, not as errors. |
-| `FR-INST-9`   | The installer removes the "Mark of the Web" (`Zone.Identifier` alternate stream) from the installed `jcd.ps1` and `jcd_bin.exe`, so the wrapper runs under a normal execution policy without a per-invocation `-ExecutionPolicy Bypass`. |
-| `FR-REL-1`    | `build_release.ps1` builds the production binary, stages the distribution files, and produces `dist\jcd-<version>-windows-amd64.zip` whose contents match the layout required by the installer. |
+| `FR-INST-9`   | The installer removes the "Mark of the Web" (`Zone.Identifier` alternate stream) from the installed files, so the wrapper runs under a normal execution policy without a per-invocation `-ExecutionPolicy Bypass`. |
+| `FR-INST-10`  | `install.cmd` runs `install.ps1` with an execution-policy bypass for that run only, using PowerShell 7 when it is on `PATH` and Windows PowerShell otherwise, and returns its exit status. |
+| `FR-INST-11`  | The Linux release is a `.tar.gz` archive with one top-level directory containing `install.sh`, `jcd_bin`, and `jcd.sh`. |
+| `FR-INST-12`  | `install.sh` installs for the current user, without root, into `~/.local/share/jcd`. It fails with a clear error, before changing anything, on another operating system or architecture or when a file is missing. |
+| `FR-INST-13`  | `install.sh` replaces each file atomically, so an upgrade works while jcd is running, and never touches `~/.config/jcd`. |
+| `FR-INST-14`  | `install.sh` adds one marked block that sources `jcd.sh` to `~/.bashrc`, creating the file if needed, preserving its contents, permissions, and symbolic link, and never adding the block twice. |
+| `FR-REL-1`    | `build_release.ps1` builds the Windows and Linux (amd64) production binaries, stages the distribution files, and produces `dist\jcd-<version>-windows-amd64.zip` and `dist\jcd-<version>-linux-amd64.tar.gz` whose contents match the layouts required by the installers. |
 | `FR-REL-2`    | The release build fails immediately if the production build fails. |
+| `FR-REL-3`    | In the Linux archive every text file has LF line endings and `jcd_bin` and `install.sh` are executable; in the Windows archive `.cmd` files have CRLF line endings. |
 | `FR-REL-3`    | The release version is read from `internal/version/version.go`, so the archive name always matches the version the shipped binary reports. |
 
 ## 2. Non-functional requirements

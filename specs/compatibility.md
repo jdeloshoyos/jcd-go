@@ -141,6 +141,7 @@ does not), which the legacy app did not do.
 - [x] Explicit search mode with Tab cycling
 - [x] File opening with the default handler
 - [x] PowerShell wrapper end-to-end
+- [x] cmd.exe and bash wrappers (new in the port, 1.5.0)
 - [x] Scrollable help screen (F1 or `?`)
 - [x] Drive-selection screen (Backspace at a drive root)
 - [x] Quick Access popup with tracked directories (F4)

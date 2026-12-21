@@ -22,8 +22,10 @@ advantage of a cross-platform runtime and a modern TUI stack.
 - **Quick Access**: jump to frequently or recently used directories from
   anywhere in the filesystem with a single key (`F4`).
 - **Single static binary** for simple deployment.
-- **Simple Windows installation**: a self-contained ZIP release and a one-step,
-  per-user installer (`install.ps1`), distributed through GitHub Releases.
+- **Simple installation**: self-contained release archives for Windows and
+  Linux, each with a one-step, per-user installer, distributed through GitHub
+  Releases.
+- **At home in several shells**: PowerShell, cmd.exe, and bash.
 - **Windows first**, with architecture that keeps Linux and macOS support
   cheap to add.
 - **Spec-driven and well tested**: behaviour is described in `specs/` and
@@ -47,14 +49,14 @@ advantage of a cross-platform runtime and a modern TUI stack.
 | Platform | Status          | Notes                                    |
 | -------- | --------------- | ---------------------------------------- |
 | Windows  | Primary         | Drive selection, Windows attribute mask. |
-| Linux    | Best effort     | Root as the single "drive".              |
-| macOS    | Best effort     | Root as the single "drive".              |
+| Linux    | Supported       | amd64, bash. Root as the single "drive".  |
+| macOS    | Best effort     | No release or zsh wrapper yet.           |
 
 ## 5. Target users and usage
 
 A developer or power user who wants to browse directories quickly from an
 existing terminal session and then continue working in the chosen directory.
-The app is launched through a shell wrapper (initially PowerShell) so the
+The app is launched through a shell wrapper (PowerShell, cmd.exe, or bash) so the
 parent shell can apply the final working directory.
 
 ```

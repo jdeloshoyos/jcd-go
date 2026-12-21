@@ -5,11 +5,12 @@
 
 .DESCRIPTION
     Run this script from an extracted JCD release package. It expects
-    jcd_bin.exe and jcd.ps1 to sit next to this script.
+    jcd_bin.exe, jcd.ps1, and jcd.cmd to sit next to this script.
 
     The installer:
-      * copies jcd_bin.exe and jcd.ps1 to %LOCALAPPDATA%\Programs\JCD;
-      * adds that directory to the current user's PATH (never the system PATH);
+      * copies those files to %LOCALAPPDATA%\Programs\JCD;
+      * adds that directory to the current user's PATH (never the system PATH),
+        which is all that cmd.exe needs to find jcd;
       * adds a jcd function to the current user's PowerShell profile;
       * unblocks the installed files (clears the "Mark of the Web").
 
@@ -104,6 +105,36 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
     }
 }
 
+# The files to install. jcd.ps1 serves PowerShell and jcd.cmd serves cmd.exe.
+$payload = @('jcd_bin.exe', 'jcd.ps1', 'jcd.cmd')
+
+# Returns the first payload file missing from $Source, or nothing.
+function Get-MissingPayload {
+    param([Parameter(Mandatory = $true)][string]$Source)
+    foreach ($name in $payload) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Source $name) -PathType Leaf)) {
+            return $name
+        }
+    }
+}
+
+# Copies the payload and unblocks the copies. A downloaded ZIP tags its files
+# with a "Mark of the Web" (Zone.Identifier alternate stream). PowerShell's
+# execution policy (for example RemoteSigned) blocks scripts carrying that
+# mark, and Windows warns about executables that have it. Unblocking is a no-op
+# when no mark is present.
+function Install-Payload {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+    foreach ($name in $payload) {
+        $target = Join-Path $Destination $name
+        Copy-Item -LiteralPath (Join-Path $Source $name) -Destination $target -Force
+        Unblock-File -LiteralPath $target
+    }
+}
+
 # Dot-sourcing the script (as the tests do) only defines the functions above.
 if ($MyInvocation.InvocationName -eq '.') {
     return
@@ -114,24 +145,14 @@ Write-Host ''
 
 # --- Locate the release payload ----------------------------------------------
 
-$sourceBinary = Join-Path $PSScriptRoot 'jcd_bin.exe'
-$sourceWrapper = Join-Path $PSScriptRoot 'jcd.ps1'
-
-if (-not (Test-Path -LiteralPath $sourceBinary -PathType Leaf)) {
-    Write-ErrorLine 'jcd_bin.exe was not found next to install.ps1.'
-    Write-Host "Expected: $sourceBinary"
-    Write-Host 'Extract the full release ZIP and run install.ps1 from that folder.'
+$missing = Get-MissingPayload -Source $PSScriptRoot
+if ($missing) {
+    Write-ErrorLine "$missing was not found next to install.ps1."
+    Write-Host "Expected: $(Join-Path $PSScriptRoot $missing)"
+    Write-Host 'Extract the full release ZIP and run the installer from that folder.'
     exit 1
 }
-Write-Ok 'Found jcd_bin.exe'
-
-if (-not (Test-Path -LiteralPath $sourceWrapper -PathType Leaf)) {
-    Write-ErrorLine 'jcd.ps1 was not found next to install.ps1.'
-    Write-Host "Expected: $sourceWrapper"
-    Write-Host 'Extract the full release ZIP and run install.ps1 from that folder.'
-    exit 1
-}
-Write-Ok 'Found jcd.ps1'
+Write-Ok 'Found all the files'
 
 # --- Resolve the installation directory --------------------------------------
 
@@ -155,22 +176,8 @@ if (Test-Path -LiteralPath $installDir -PathType Container) {
 
 # --- Install the files (overwrite on upgrade) --------------------------------
 
-Copy-Item -LiteralPath $sourceBinary -Destination (Join-Path $installDir 'jcd_bin.exe') -Force
-Write-Ok 'Installed jcd_bin.exe'
-
-Copy-Item -LiteralPath $sourceWrapper -Destination (Join-Path $installDir 'jcd.ps1') -Force
-Write-Ok 'Installed jcd.ps1'
-
-# --- Unblock files downloaded from the internet ------------------------------
-# A downloaded ZIP tags its files with a "Mark of the Web" (Zone.Identifier
-# alternate stream). PowerShell's execution policy (for example RemoteSigned)
-# blocks scripts carrying that mark, so clear it on the installed copies. This
-# also suppresses the "Windows protected your PC" prompt for jcd_bin.exe. It is
-# a no-op when the source was built locally and no mark is present.
-$installedWrapper = Join-Path $installDir 'jcd.ps1'
-$installedBinary = Join-Path $installDir 'jcd_bin.exe'
-Unblock-File -LiteralPath $installedWrapper, $installedBinary
-Write-Ok 'Unblocked installed files'
+Install-Payload -Source $PSScriptRoot -Destination $installDir
+Write-Ok "Installed $($payload -join ', ')"
 
 # --- Add the installation directory to the User PATH -------------------------
 
@@ -232,7 +239,7 @@ if ($profileText.Contains('# JCD integration')) {
 Write-Host ''
 Write-Host 'Installation complete.'
 Write-Host ''
-Write-Host 'Restart PowerShell and run:'
+Write-Host 'Open a new PowerShell or Command Prompt window and run:'
 Write-Host ''
 Write-Host 'jcd'
 exit 0

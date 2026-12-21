@@ -227,10 +227,11 @@ configuration file.
   tests of the real Bubble Tea loop (Esc and Ctrl+C).
 - **Golden tests** for `View()` covering browsing, search, help, drives, Quick
   Access, the launch confirmation, and small terminals.
-- **Integration tests** for the PowerShell wrapper: success, failure,
-  cancellation (no output), single-line output, and special/Unicode paths;
-  and for the installer's PATH update (unexpanded entries, value kind,
-  idempotence), run against a throwaway registry key.
+- **Integration tests** for the PowerShell, cmd.exe, and bash wrappers:
+  success, failure, cancellation (no output), and special/Unicode paths; for
+  which wrapper each Windows shell picks; for the Windows installer's PATH
+  update (unexpanded entries, value kind, idempotence), run against a throwaway
+  registry key; and for the Linux installer, run in a throwaway home directory.
 - **Benchmarks** for sorting, searching, and scanning large listings.
 - **CI matrix** on `windows-latest`, `ubuntu-latest`, and `macos-latest`, with
   a formatting gate and a race-detector run on Linux.
@@ -238,14 +239,22 @@ configuration file.
 ## 8. Build and release
 
 - `go build ./...` and `go test ./...` must pass on all CI platforms.
-- The production Windows binary (`jcd_bin.exe`) is built with `-trimpath` and
-  `-ldflags="-s -w"`, stripping DWARF symbols and debug info.
+- The production binaries (`jcd_bin.exe` and, for Linux, `jcd_bin`) are built
+  with `-trimpath` and `-ldflags="-s -w"`, stripping DWARF symbols and debug
+  info. The Linux one is cross-compiled without cgo, so it is static.
 - `scripts/build_release.ps1` reads the version from
-  `internal/version/version.go`, builds that binary, verifies the binary reports
-  the same version, stages `install.ps1`, `jcd.ps1`, `jcd_bin.exe`, `readme.txt`,
-  and `LICENSE`, and produces `dist\jcd-<version>-windows-amd64.zip` for a
-  GitHub Release. The build fails immediately if `go build` fails, and the
-  archive contents match the layout the installer expects.
+  `internal/version/version.go`, builds both binaries, verifies the Windows one
+  reports the same version and the Linux one targets linux/amd64, stages the
+  files under `dist\windows` and `dist\linux`, and produces
+  `dist\jcd-<version>-windows-amd64.zip` and
+  `dist\jcd-<version>-linux-amd64.tar.gz` for a GitHub Release. Staging
+  normalizes line endings, and the `tar.exe` included in Windows writes the
+  Unix permissions from a manifest. The build fails immediately if `go build`
+  fails.
+- `scripts/install.sh` installs the current user's copy on Linux; see
+  `FR-INST-12` to `FR-INST-14`.
+- `scripts/install.cmd` starts `install.ps1` without requiring a change of
+  execution policy.
 - `scripts/install.ps1` installs the current user's copy from an extracted
   release: it copies the files to `%LOCALAPPDATA%\Programs\JCD`, unblocks them
   (clearing the "Mark of the Web" so the wrapper runs under a normal execution
