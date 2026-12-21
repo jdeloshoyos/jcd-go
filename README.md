@@ -7,7 +7,7 @@ filesystem with the keyboard, and — on exit — reports the final directory ba
 to a thin shell wrapper so the wrapper can change the shell's working
 directory.
 
-> **Status:** released (`1.4.0`). The interactive TUI is implemented:
+> **Status:** released (`1.5.0`). The interactive TUI is implemented:
 > browsing, navigation, sort cycling, search, file opening (with confirmation
 > before launching programs), a scrollable help screen, drive selection, a
 > Quick Access popup for tracked directories, themes, optional mouse support,
@@ -219,6 +219,7 @@ history instead of overwriting it.
 | F3 | Enter search mode (typing selects the first match) |
 | F4 | Open Quick Access |
 | F5 | Refresh the listing |
+| Esc (while a folder is loading) | Cancel and stay in the current folder |
 | F9 | Actions on the current folder: **E**xplorer, **T**erminal, VS **C**ode, copy **P**ath (not in the drive list) |
 | Type a character | Enter search mode seeded with that character |
 | Enter (search) | Open the selected entry, then leave search |
@@ -300,4 +301,4 @@ modified.
 ## Versioning
 
 The project follows [semantic versioning](https://semver.org/). The current
-version is `1.4.0`.
+version is `1.5.0`.

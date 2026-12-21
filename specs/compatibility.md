@@ -1,7 +1,7 @@
 # JCD — Legacy Compatibility
 
 - **Status:** Draft
-- **Version:** 1.4.0
+- **Version:** 1.5.0
 - **Last updated:** 2026-12-21
 
 This document maps the PowerBASIC legacy application (`legacy-app/`) to the Go
@@ -115,6 +115,10 @@ lists the function keys first, in numeric order.
 ### 3.9.3 Status messages
 Status messages now expire (2 seconds, or 5 for errors) and the key hints
 return; in 1.3 they stayed until the next key press.
+
+### 3.9.4 Background loading
+The legacy app froze until a directory had been read. The port reads
+directories in the background and lets Esc cancel a slow one (1.5.0).
 
 ### 3.10 Opening files safely
 Like the legacy app, the port opens files with `ShellExecute`. Earlier Go

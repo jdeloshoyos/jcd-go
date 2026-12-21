@@ -1,7 +1,7 @@
 # JCD — Product Overview
 
 - **Status:** Draft
-- **Version:** 1.4.0
+- **Version:** 1.5.0
 - **Last updated:** 2026-12-21
 
 ## 1. Vision
@@ -31,7 +31,7 @@ advantage of a cross-platform runtime and a modern TUI stack.
 - **Safe by default**: file names are never interpreted by a shell, launching
   a program needs explicit confirmation, and the Quick Access history is
   written atomically and never discarded.
-- **Semantic versioning**, currently at the `1.4.0` release.
+- **Semantic versioning**, currently at the `1.5.0` release.
 
 ## 3. Non-goals (initial)
 

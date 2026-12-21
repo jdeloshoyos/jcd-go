@@ -27,30 +27,82 @@ const (
 	quickPopupMinWidth = 40
 )
 
-// quickProbeTimeout bounds how long building the Quick Access list waits for
-// existence checks, so an offline share cannot freeze the interface. Entries
-// whose check has not finished are shown.
-const quickProbeTimeout = 750 * time.Millisecond
+// quickProbeTimeout bounds the existence checks that continue in the
+// background after the popup has opened. Entries whose check has not finished
+// are shown.
+const quickProbeTimeout = 5 * time.Second
+
+// quickProbeMsg delivers the checks that were still unanswered when the popup
+// was opened for the seq-th time.
+type quickProbeMsg struct {
+	seq    int
+	states map[string]history.PathState
+}
 
 // openQuickAccess builds the list from the tracked directories and shows it.
-func (m *Model) openQuickAccess() {
-	m.openQuickAccessWith("")
+func (m *Model) openQuickAccess() tea.Cmd {
+	return m.openQuickAccessWith("")
 }
 
 // openQuickAccessWith opens the popup filtered by query ("" for no filter).
-func (m *Model) openQuickAccessWith(query string) {
+func (m *Model) openQuickAccessWith(query string) tea.Cmd {
 	if m.history == nil {
 		m.history = history.New("")
 	}
 	m.quickReturn = m.state
 	m.quickQuery = query
 	m.quickRemove = ""
+	cmd := m.probeQuick()
 	m.buildQuickRows()
 	m.quickCursor = -1
 	m.quickOffset = 0
 	m.setQuickCursor(0)
 	m.state = StateQuickAccess
 	m.status = ""
+	return cmd
+}
+
+// probeQuick checks which tracked directories exist. It waits only briefly;
+// when answers are missing, the returned command keeps trying in the
+// background and delivers them as a quickProbeMsg.
+func (m *Model) probeQuick() tea.Cmd {
+	m.quickSeq++
+	m.quickStates = nil
+	if m.probePath == nil {
+		return nil
+	}
+	m.quickStates = history.ProbeAll(m.history.Paths(), m.probePath, m.loadGrace)
+
+	var missing []string
+	for path, state := range m.quickStates {
+		if state == history.PathUnknown {
+			missing = append(missing, path)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	seq, probe := m.quickSeq, m.probePath
+	return func() tea.Msg {
+		return quickProbeMsg{seq: seq, states: history.ProbeAll(missing, probe, quickProbeTimeout)}
+	}
+}
+
+// quickProbed applies late checks to the popup they belong to, keeping the
+// selection on the same directory.
+func (m *Model) quickProbed(msg quickProbeMsg) {
+	if m.state != StateQuickAccess || msg.seq != m.quickSeq {
+		return
+	}
+	for path, state := range msg.states {
+		m.quickStates[path] = state
+	}
+	selected := ""
+	if m.quickCursor >= 0 && m.quickCursor < len(m.quickRows) {
+		selected = m.quickRows[m.quickCursor].path
+	}
+	m.buildQuickRows()
+	m.focusQuickPath(selected)
 }
 
 // closeQuickAccess returns to the state that opened the popup.
@@ -77,7 +129,7 @@ func (m Model) quickTerms() []string {
 // buildQuickRows flattens the favorites, recent, and frequent sections into a
 // single navigable list, skipping directories that are known to be gone.
 // Directories whose existence cannot be determined (for example on an offline
-// share) are still shown.
+// share) are still shown. It relies on quickStates and never touches the disk.
 //
 // With a filter, the popup shows a single "Matches" section instead: every
 // tracked directory that matches, ranked exactly as `jcd <terms>` ranks them.
@@ -100,25 +152,10 @@ func (m *Model) buildQuickRows() {
 		titles = append(titles, "★ Favorites", "🕒 Recent", "🔥 Frequent")
 	}
 
-	var states map[string]history.PathState
-	if m.probePath != nil {
-		seen := map[string]bool{}
-		var paths []string
-		for _, group := range groups {
-			for _, d := range group {
-				if !seen[d.Path] {
-					seen[d.Path] = true
-					paths = append(paths, d.Path)
-				}
-			}
-		}
-		states = history.ProbeAll(paths, m.probePath, quickProbeTimeout)
-	}
-
 	add := func(title string, dirs []history.TrackedDirectory) {
 		visible := make([]history.TrackedDirectory, 0, len(dirs))
 		for _, d := range dirs {
-			if states[d.Path] == history.PathGone {
+			if m.quickStates[d.Path] == history.PathGone {
 				continue
 			}
 			visible = append(visible, d)

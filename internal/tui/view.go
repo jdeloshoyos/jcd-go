@@ -184,6 +184,9 @@ func renderHighlighted(name string, base, match lipgloss.Style, start, end int) 
 }
 
 func (m Model) renderFooter() string {
+	if m.loading != nil {
+		return m.renderLoadingFooter()
+	}
 	if m.state == StateSearching {
 		return m.renderSearchFooter()
 	}

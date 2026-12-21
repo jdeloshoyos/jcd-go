@@ -85,6 +85,11 @@ func TestSnapshots(t *testing.T) {
 			m.cursor = 1
 			m.state = StateActions
 		}},
+		{"loading", func(m *Model) {
+			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			m.now = func() time.Time { return start.Add(3 * time.Second) }
+			m.loading = &pendingLoad{req: loadRequest{dir: "/demo/project/docs"}, started: start}
+		}},
 		{"too_small", func(m *Model) {
 			m.width = 40
 			m.height = 10

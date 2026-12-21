@@ -1,6 +1,8 @@
 package fsentry
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -332,5 +334,27 @@ func TestScanDirBrokenSymlinkKeepsKind(t *testing.T) {
 	}
 	if entry.Kind != KindSymlink || !entry.Attrs.Symlink {
 		t.Errorf("broken link = %v %+v, want a symlink entry", entry.Kind, entry.Attrs)
+	}
+}
+
+func TestScanDirContextStopsWhenCanceled(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	seen := 0
+	attr := func(string, os.FileInfo) Attributes {
+		seen++
+		cancel()
+		return Attributes{}
+	}
+	if l, err := ScanDirContext(ctx, dir, attr, SortNameAsc); l != nil || !errors.Is(err, context.Canceled) {
+		t.Errorf("result = (%v, %v), want context.Canceled", l, err)
+	}
+	if seen != 1 {
+		t.Errorf("read %d entries after cancellation, want it to stop", seen-1)
 	}
 }

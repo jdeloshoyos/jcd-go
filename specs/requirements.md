@@ -1,7 +1,7 @@
 # JCD — Requirements
 
 - **Status:** Draft
-- **Version:** 1.4.0
+- **Version:** 1.5.0
 - **Last updated:** 2026-12-21
 
 Requirement IDs are stable references used by the test suite and by
@@ -45,6 +45,11 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-NAV-6`  | Backspace at a Windows drive root opens the drive-selection screen. |
 | `FR-NAV-7`  | Enter on the drive-selection screen navigates to the selected drive root. |
 | `FR-NAV-8`  | When the drive-selection screen opens, the drive that was just left is selected. |
+| `FR-LOAD-1` | Directories are read in the background. One that loads within 100 ms appears directly; otherwise the previous listing stays visible and the footer shows what is loading and for how long. |
+| `FR-LOAD-2` | Esc cancels a visible load and keeps the user where they were; Ctrl+C cancels the session. Other keys, mouse input, and pasted text are ignored while loading. |
+| `FR-LOAD-3` | The current directory changes only when a load succeeds. The result of a canceled load is never applied. |
+| `FR-LOAD-4` | For 300 ms after a visible load ends by itself, Esc is ignored unless another key was pressed first. |
+| `FR-LOAD-5` | The start directory is read before the interface starts, keeping its error messages and exit codes. |
 
 ### 1.4 Sorting
 
@@ -143,7 +148,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-QA-10` | The tracked history is persisted separately from the configuration in `<UserConfigDir>/jcd/tracked.json`. |
 | `FR-QA-11` | The history file is written atomically, and saving merges with the file on disk so concurrent sessions do not lose each other's visits or favorite changes. |
 | `FR-QA-12` | A history file that cannot be parsed is preserved as `tracked.json.corrupt-<timestamp>` and never overwritten; an unreadable file is left untouched and the session does not save. Either case prints a warning on stderr and does not prevent navigation. |
-| `FR-QA-13` | Only non-favorite directories that are positively known to be gone (missing while their volume root is reachable) are removed automatically; favorites and unreachable locations are kept. Existence checks run concurrently with a time bound, so offline locations never block the interface or the exit. |
+| `FR-QA-13` | Only non-favorite directories that are positively known to be gone (missing while their volume root is reachable) are removed automatically; favorites and unreachable locations are kept. Existence checks run concurrently with a time bound, so offline locations never block the interface or the exit. Quick Access checks each directory once per opening, finishing slow checks in the background. |
 | `FR-QA-14` | Typing in Quick Access filters it with the directory-jump rules over every tracked directory, ranked like `jcd <terms>`; Backspace edits the filter. |
 | `FR-QA-15` | Del forgets the selected entry; forgetting a favorite requires confirmation with `Y`. |
 | `FR-QA-16` | Ctrl+D toggles the current directory's favorite status from the listing, adding it to the history when needed, and the header marks a favorite current directory with `★`. |
@@ -198,7 +203,7 @@ Requirement IDs are stable references used by the test suite and by
 | `NFR-1`       | Single self-contained binary; no runtime dependencies beyond the OS. |
 | `NFR-2`       | Portable core: filesystem logic is platform-agnostic; OS specifics are isolated in `internal/platform`. |
 | `NFR-3`       | The core package has no terminal or UI dependencies so it can be unit-tested directly. |
-| `NFR-4`       | Listings of directories with thousands of entries remain responsive. |
+| `NFR-4`       | Listings of directories with thousands of entries remain responsive, and no directory read blocks the interface for more than 100 ms once it is running. |
 | `NFR-5`       | All keys behave consistently on Windows terminals (including Windows Terminal and conhost). |
 | `NFR-6`       | The build and test suite run on Windows, Linux, and macOS in CI. |
 | `NFR-7`       | Behaviour is covered by unit tests, TUI-level regression tests, and golden snapshots. |

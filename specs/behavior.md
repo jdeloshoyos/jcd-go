@@ -1,7 +1,7 @@
 # JCD — Behaviour Specification
 
 - **Status:** Draft
-- **Version:** 1.4.0
+- **Version:** 1.5.0
 - **Last updated:** 2026-12-21
 
 This document defines exactly how the app behaves. It is the reference for the
@@ -53,6 +53,35 @@ session from **every** state (see §7.1).
 Keys already bound to an action keep it: only visible, printable, non-space
 characters that are not otherwise mapped start a search (so `?` still toggles
 help, and space does not search).
+
+### 2.1.1 Loading a directory
+
+Opening a directory, a link, or a drive, going up, and refreshing all read the
+directory in the background:
+
+- jcd waits up to **100 ms** for the result. A directory that loads in that
+  time appears at once, with no other visible effect. Keys typed ahead are
+  handled afterwards, in order, against the new listing.
+- Otherwise the previous listing stays on screen and the footer shows
+  `Loading "<name>"…`, the elapsed seconds, and `[Esc]=Cancel` until the
+  directory arrives.
+
+While that message is shown:
+
+| Key          | Action |
+| ------------ | ------ |
+| `Esc`        | Cancel the load and stay where the user was, with the status `loading canceled`. A second `Esc` quits as usual. |
+| `Ctrl+C`     | Cancel the session. |
+| Any other key, mouse input, or pasted text | Ignored, so nothing acts on the outdated listing. |
+
+- The current directory, the listing, and the selection change only when a load
+  succeeds. A failed load reports its error (§5.3) and a canceled one is
+  discarded even if its result arrives later; both leave everything as it was.
+- For **300 ms** after a load that showed the message ends by itself, `Esc` is
+  ignored, so a press meant to cancel the load cannot quit jcd instead.
+  Pressing any other key ends this protection.
+- The first directory is read before the interface starts, so its errors keep
+  going to stderr with the documented exit codes.
 
 ### 2.2 Searching
 
@@ -565,11 +594,17 @@ are derived from this one list.
   does not exist (or is no longer a directory) while its volume root (`C:\`,
   `\\server\share\`, or `/`) is reachable. Any other outcome — an unplugged
   drive, a disconnected mapped drive, an offline share, an access error — is
-  *unknown*. Checks run concurrently and are bounded in time: 750 ms when the
-  popup is built and 2 s on exit; a check that has not finished counts as
-  unknown.
+  *unknown*. Checks run concurrently and are bounded in time; a check that has
+  not finished counts as unknown. On exit they get 2 s.
+- The popup checks every tracked directory **once, when it opens**, and reuses
+  the answers while it stays open: filtering, toggling a favorite, and
+  forgetting an entry never touch the disk to check existence. It waits up to
+  100 ms for the answers; the remaining checks continue in the background for
+  up to 5 s.
 - The popup hides directories that are gone and shows the rest, including
-  unknown ones.
+  unknown ones. When a background check finds that one is gone, it disappears
+  from the open popup and the selection stays on the same directory (or moves
+  to a neighbor if the selected one disappeared).
 - On exit, before the visit is recorded, non-favorite directories that are gone
   are removed. **Favorites are never removed automatically.**
 - The history file is written **atomically**: the new contents go to a

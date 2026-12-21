@@ -1,6 +1,7 @@
 package fsentry
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 )
@@ -33,6 +34,12 @@ func (l *Listing) NumFiles() int {
 // attr may be nil, in which case entries carry zero-value attributes. The
 // Directory and Symlink flags are always kept consistent with the entry kind.
 func ScanDir(dir string, attr AttrFunc, mode SortMode) (*Listing, error) {
+	return ScanDirContext(context.Background(), dir, attr, mode)
+}
+
+// ScanDirContext is ScanDir that stops between entries, returning ctx.Err(),
+// once ctx is canceled. A system call in progress is not interrupted.
+func ScanDirContext(ctx context.Context, dir string, attr AttrFunc, mode SortMode) (*Listing, error) {
 	dirents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -45,6 +52,9 @@ func ScanDir(dir string, attr AttrFunc, mode SortMode) (*Listing, error) {
 	}
 
 	for _, de := range dirents {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		info, err := de.Info()
 		if err != nil {
 			// The entry disappeared or is unreadable. Skipping it is preferable

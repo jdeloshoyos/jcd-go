@@ -2,8 +2,10 @@
 package tui
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
@@ -84,8 +86,15 @@ type Model struct {
 	quickReturn State
 	// quickQuery filters Quick Access; empty shows the three sections.
 	quickQuery string
+	// quickStates holds the existence checks made when the popup opened, and
+	// quickSeq numbers the openings so late answers reach only their own.
+	quickStates map[string]history.PathState
+	quickSeq    int
 	// quickRemove is the favorite awaiting confirmation before it is forgotten.
 	quickRemove string
+
+	// initCmd finishes work started before the program runs.
+	initCmd tea.Cmd
 
 	width  int
 	height int
@@ -102,6 +111,15 @@ type Model struct {
 
 	// confirmPath is the executable awaiting confirmation in StateConfirmRun.
 	confirmPath string
+
+	// loading is the load shown in the footer, or nil; see load.go. It is not a
+	// State because the previous state stays on screen underneath.
+	loading   *pendingLoad
+	loadSeq   int
+	loadEnded time.Time // when the last visible load ended; zero disarms the guard
+	loadGrace time.Duration
+	scan      scanFunc
+	now       func() time.Time
 
 	// actions runs the directory actions (F9).
 	actions actionSet
@@ -145,17 +163,20 @@ func NewWithOptions(dir string, opts Options) (Model, error) {
 		openFile:     platform.OpenFile,
 		isExecutable: platform.IsExecutable,
 		actions:      newActionSet(opts.Openers),
+		loadGrace:    loadGrace,
+		scan:         scanDir,
+		now:          time.Now,
 	}
 	if m.history == nil {
 		m.history = history.New("")
 	}
-	listing, err := fsentry.ScanDir(dir, platform.Attrs, m.sortMode)
+	listing, err := m.scan(context.Background(), dir, m.sortMode)
 	if err != nil {
 		return Model{}, err
 	}
 	m.showListing(listing)
 	if opts.QuickAccessQuery != "" {
-		m.openQuickAccessWith(opts.QuickAccessQuery)
+		m.initCmd = m.openQuickAccessWith(opts.QuickAccessQuery)
 	}
 	return m, nil
 }
@@ -171,7 +192,7 @@ func newSearchInput() textinput.Model {
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return nil
+	return m.initCmd
 }
 
 // Dir returns the directory currently being browsed.

@@ -38,7 +38,27 @@ func (m Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.expireStatus(msg.seq)
 		return m, nil
 
+	case loadDoneMsg:
+		m.loadDone(msg)
+		return m, nil
+
+	case loadTickMsg:
+		if m.loading != nil && msg.id == m.loading.id {
+			return m, loadTick(msg.id)
+		}
+		return m, nil
+
+	case quickProbeMsg:
+		m.quickProbed(msg)
+		return m, nil
+
 	case tea.KeyPressMsg:
+		if m.loading != nil {
+			return m.updateLoading(msg)
+		}
+		if m.lateEsc(msg) {
+			return m, nil
+		}
 		switch m.state {
 		case StateSearching:
 			return m.updateSearching(msg)
@@ -74,7 +94,7 @@ func (m Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
-	if !m.mouse {
+	if !m.mouse || m.loading != nil {
 		return m, nil
 	}
 
@@ -95,7 +115,7 @@ func (m Model) updateMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
-	if !m.mouse || msg.Button != tea.MouseLeft {
+	if !m.mouse || m.loading != nil || msg.Button != tea.MouseLeft {
 		return m, nil
 	}
 	if m.state != StateBrowsing && m.state != StateDriveSelect {
@@ -152,7 +172,7 @@ func (m Model) updateBrowsing(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "f3":
 		m.startSearch()
 	case "f4":
-		m.openQuickAccess()
+		return m.with((*Model).openQuickAccess)
 	case "ctrl+d":
 		m.toggleCurrentFavorite()
 	case "f5":

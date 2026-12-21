@@ -1,5 +1,5 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ JCD Help — 1.4.0                                                             │
+│ JCD Help — 1.5.0                                                             │
 │ by Jaime de los Hoyos M.                                                     │
 │                                                                              │
 │ Commands:                                                                    │
@@ -11,6 +11,7 @@
 │                             you came from (at a drive root: show             │
 │                             the drive list)                                  │
 │   Esc                       Quit and change to the current directory         │
+│                             (while a folder is loading: cancel it)           │
 │   Ctrl+C                    Cancel: quit and stay where you were             │
 │   F1 or ?                   Toggle this help                                 │
 │   F2                        Cycle the sort mode                              │
@@ -19,6 +20,5 @@
 │   F5                        Refresh the listing                              │
 │   F9                        Actions on the current folder                    │
 │   Ctrl+D                    Toggle the current directory as a                │
-│                             favorite (header shows ★)                        │
 │ [Up/Down/PgUp/PgDn]=Scroll  [F1/Esc]=Close                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯

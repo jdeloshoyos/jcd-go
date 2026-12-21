@@ -1,7 +1,7 @@
 # JCD — Architecture
 
 - **Status:** Draft
-- **Version:** 1.4.0
+- **Version:** 1.5.0
 - **Last updated:** 2026-12-21
 
 ## 1. Technology stack
@@ -82,6 +82,8 @@ without creating an import cycle.
 - `DriveType` — mirrors the Windows `GetDriveType` values.
 - `SortMode` — the six legacy modes, with `String`, `Next`, and `Normalize`.
 - `Listing` — scan result with entries, directory count, and total file bytes.
+- `ScanDirContext(ctx, dir, AttrFunc, SortMode)` — `ScanDir` that stops early
+  when `ctx` is canceled.
 - `ScanDir(dir, AttrFunc, SortMode)` — reads a directory, builds entries,
   computes summary counts, and sorts. Symlinks and irregular entries (Go's
   classification of NTFS junctions and mount points) are resolved with
@@ -106,7 +108,7 @@ Follows the Elm architecture:
   active theme, mouse flag, the tracked-directory store, and the active state
   (`browsing`, `searching`, `help`, `drive-select`, `quick-access`,
   `confirm-run`, `actions`). OS actions are injected as functions (`openFile`,
-  `isExecutable`, `probePath`, `actions`) so tests never launch programs or touch real
+  `isExecutable`, `probePath`, `actions`, `scan`) so tests never launch programs or touch real
   history locations.
 - Quitting has two outcomes: `quit` (Esc, Quick Access Enter) sets `ChosenDir`;
   `cancel` (Ctrl+C) sets `Cancelled` and leaves `ChosenDir` empty. `cmd/jcd`
@@ -116,6 +118,19 @@ Follows the Elm architecture:
   each message. `Update` starts one timer per new message; the timer's
   `statusExpiredMsg` carries that number and is ignored when a newer message
   has replaced it.
+- Every directory change goes through `load(loadRequest)` (`load.go`). It scans
+  in a goroutine and waits `loadGrace` for the result, applying it in the same
+  `Update` when it is in time, so type-ahead keeps working. Otherwise it stores
+  a numbered `pendingLoad` and returns a command that delivers a `loadDoneMsg`;
+  messages with another number are ignored. `pendingLoad` is deliberately not a
+  `State`: the previous state keeps rendering underneath. The goroutine works
+  only on values it owns, never on the model.
+- Quick Access caches existence checks in `quickStates` when it opens
+  (`probeQuick`); rebuilding the rows performs no I/O. Late answers arrive as a
+  numbered `quickProbeMsg`.
+- The tests set `loadGrace` high enough to wait for every fast load and inject
+  a directory reader they can hold and release, so they do not depend on
+  timing.
 - `View` renders the header, entry viewport, and footer with Lip Gloss and
   sets the terminal mouse mode when enabled.
 - The listing is a **hand-rolled viewport** for pixel-faithful columns. Help
@@ -240,7 +255,7 @@ configuration file.
   so variable references and the `REG_EXPAND_SZ` kind survive. Dot-sourcing
   the script only defines its functions, which lets the integration tests
   exercise them against a throwaway `HKCU\Software\JCD-Test-*` key.
-- Semantic versioning; the current release is `1.4.0`.
+- Semantic versioning; the current release is `1.5.0`.
 
 ## 9. Deliberate design decisions
 

@@ -19,6 +19,7 @@ Commands:
                             you came from (at a drive root: show
                             the drive list)
   Esc                       Quit and change to the current directory
+                            (while a folder is loading: cancel it)
   Ctrl+C                    Cancel: quit and stay where you were
   F1 or ?                   Toggle this help
   F2                        Cycle the sort mode
