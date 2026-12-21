@@ -11,12 +11,12 @@ directory.
 > browsing, navigation, sort cycling, search, file opening (with confirmation
 > before launching programs), a scrollable help screen, drive selection, a
 > Quick Access popup for tracked directories, themes, optional mouse support,
-> configuration, and the PowerShell `cd` integration.
+> configuration, and `cd` integration for PowerShell, cmd.exe, and bash.
 
 ## Requirements
 
 - Go 1.27 or newer
-- PowerShell 5.1+ or PowerShell 7+ (for the wrapper)
+- For the wrappers: PowerShell 5.1 or later, cmd.exe, or bash 3.2 or later
 
 ## Build
 
@@ -34,63 +34,77 @@ go build -ldflags="-s -w" -trimpath -o .\jcd_bin.exe .\cmd\jcd
 
 `-ldflags="-s -w"` removes DWARF symbol tables and debug information, and
 `-trimpath` keeps source paths out of the binary. `jcd_bin` is the executable
-name the PowerShell wrapper looks for by default.
+name the wrappers look for by default.
 
 ## Installing from a Release
 
-Official builds are distributed as ZIP archives on
-[GitHub Releases](https://github.com/jdeloshoyos/jcd-go/releases). Each archive
-contains everything needed to install JCD for the current user.
+Official builds are on
+[GitHub Releases](https://github.com/jdeloshoyos/jcd-go/releases). Each package
+contains everything needed to install JCD for the current user, without
+administrator or root rights. To upgrade, run the installer of the new version;
+it never touches your configuration or history.
 
-1. Download `jcd-<version>-windows-amd64.zip` from the latest release.
-2. Extract the ZIP.
-3. Open PowerShell in the extracted folder.
-4. Run the installer:
+| System | Shells | Package |
+| ------ | ------ | ------- |
+| Windows (x64) | PowerShell, cmd.exe | `jcd-<version>-windows-amd64.zip` |
+| Linux (x86_64) | bash | `jcd-<version>-linux-amd64.tar.gz` |
 
-   ```powershell
-   .\install.ps1
-   ```
+### Windows
 
-5. Restart PowerShell.
-6. Run `jcd`.
+1. Download and extract the ZIP.
+2. Run `install.cmd` from the extracted folder. Windows may ask for
+   confirmation, because the file was downloaded.
+3. Open a new PowerShell or Command Prompt window and run `jcd`.
 
-The installer does not require administrator privileges and configures the
-following for the current user only:
-
-- **Installation directory** — copies `jcd_bin.exe` and `jcd.ps1` to
-  `%LOCALAPPDATA%\Programs\JCD`.
-- **User PATH** — adds that directory to your user `PATH` (never the system
-  `PATH`), skipping the change if it is already present.
-- **PowerShell profile** — adds a `jcd` function to `$PROFILE` that runs the
-  installed wrapper, skipping the change if it is already present.
-- **Unblocked files** — removes the "Mark of the Web" from the installed
-  `jcd.ps1` and `jcd_bin.exe` so the wrapper runs without a per-invocation
-  `-ExecutionPolicy Bypass`.
-
-The installer is idempotent: run it again to upgrade. It replaces the installed
-binary and wrapper and never touches your configuration or history
-(`%AppData%\jcd\config.json`, `%AppData%\jcd\tracked.json`).
-
-If your execution policy blocks scripts, run:
+`install.cmd` starts `install.ps1` without changing your execution policy. You
+can also run that script directly:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The installer itself may need `-ExecutionPolicy Bypass` when the ZIP was
-downloaded. The files it installs are unblocked automatically, so the installed
-`jcd.ps1` wrapper runs under a normal execution policy such as `RemoteSigned`.
+The installer configures the following:
 
-> The profile integration targets `$PROFILE` for the PowerShell host that runs
-> the installer, so installing from Windows PowerShell 5.1 and from PowerShell 7
-> configure different profiles.
+- **Installation directory**: copies `jcd_bin.exe`, `jcd.ps1`, and `jcd.cmd` to
+  `%LOCALAPPDATA%\Programs\JCD`, and removes the "Mark of the Web" from them.
+- **User PATH**: adds that directory to your user `PATH` (never the system
+  `PATH`). This is all that cmd.exe needs.
+- **PowerShell profile**: adds a `jcd` function to `$PROFILE`.
+
+> `install.cmd` configures the PowerShell 7 profile when PowerShell 7 is
+> installed, and the Windows PowerShell 5.1 profile otherwise. To configure the
+> other one, run `install.ps1` from it. Without the function, PowerShell still
+> finds `jcd.ps1` through `PATH`, if your execution policy allows scripts.
+
+To uninstall, delete `%LOCALAPPDATA%\Programs\JCD`, remove that directory from
+your user `PATH`, and remove the `# JCD integration` block from `$PROFILE`. Your
+configuration and history are in `%AppData%\jcd`.
+
+### Linux
+
+```sh
+tar -xzf jcd-<version>-linux-amd64.tar.gz
+cd jcd-<version>-linux-amd64
+./install.sh
+```
+
+Then open a new bash terminal and run `jcd`.
+
+The installer copies `jcd_bin` and `jcd.sh` to `~/.local/share/jcd`, and adds a
+block to `~/.bashrc` that defines the `jcd` function.
+
+Opening files and the file manager uses `xdg-open` (package `xdg-utils`), and
+copying a path uses `wl-copy`, `xclip`, or `xsel` when available. Everything
+else works without them.
+
+To uninstall, delete `~/.local/share/jcd` and remove the `# JCD integration`
+block from `~/.bashrc`. Your configuration and history are in `~/.config/jcd`.
 
 ## Use
 
 A child process cannot change its parent shell's working directory, so a thin
 wrapper runs `jcd`, captures the banner and final path from **stdout**, and
-applies the path with `Set-Location`. The interface itself renders to
-**stderr**. On exit the wrapper prints the product banner and a
+changes to it. The interface itself renders to **stderr**. On exit the wrapper prints the product banner and a
 "Changing current directory to …" confirmation.
 
 For `--help` and `--version`, the executable prefixes its informational output
@@ -100,9 +114,13 @@ treated as a directory) and leaves the current location unchanged, so
 
 The easiest way to set up JCD is to
 [install it from a release](#installing-from-a-release). To configure it
-manually instead, put `jcd_bin.exe` on `PATH` (or set `JCD_BIN` to its full
-path), copy `jcd.ps1` somewhere permanent, and add one of these to your
-PowerShell profile:
+manually instead, put the executable (`jcd_bin.exe`, or `jcd_bin` on Linux) on
+`PATH`, or set `JCD_BIN` to its full path. Then set up your shell:
+
+- **cmd.exe**: put `jcd.cmd` in a directory on `PATH`.
+- **bash**: add `. /path/to/jcd.sh` to `~/.bashrc`.
+- **PowerShell**: copy `jcd.ps1` somewhere permanent and add one of these to
+  your profile:
 
 ```powershell
 # Option A: a function (recommended; passes arguments reliably)
@@ -148,7 +166,7 @@ jcd -i proj              # open Quick Access filtered by "proj"
 - The current directory and directories that are unavailable are skipped.
   When nothing matches, jcd exits with status `4` and says why.
 
-The wrapper must run in your current PowerShell session (via the function or
+In PowerShell, the wrapper must run in your current session (via the function or
 alias above), not in a separate process. `JCD_BIN` overrides the executable it
 invokes; it defaults to `jcd_bin`.
 
@@ -267,24 +285,23 @@ legacy-app/         original PowerBASIC sources — reference only, never modifi
 
 ## Creating a Release Package
 
-Maintainers create the GitHub Release archive with:
+Maintainers create the GitHub Release packages on Windows with:
 
 ```powershell
 .\scripts\build_release.ps1
 ```
 
 The script reads the version from `internal/version/version.go` (bump that
-constant before releasing), builds the stripped production binary, verifies the
-binary reports that version, and stages `install.ps1`, `jcd.ps1`, `jcd_bin.exe`,
-`readme.txt`, and `LICENSE`. It writes:
+constant before releasing), builds the stripped production binaries, verifies
+them, and writes:
 
 ```
 dist\jcd-<version>-windows-amd64.zip
+dist\jcd-<version>-linux-amd64.tar.gz
 ```
 
-Attach that ZIP to the GitHub Release. It contains everything a user needs to
-install JCD: extract it, run `.\install.ps1`, restart PowerShell, and run
-`jcd`.
+Attach both to the GitHub Release. The files they contain are also in
+`dist\windows` and `dist\linux`.
 
 ## Specifications
 

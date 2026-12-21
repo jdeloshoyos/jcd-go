@@ -5,14 +5,16 @@ change the parent shell's working directory.
 
 This folder also contains the release installer and packaging tooling:
 
+- `install.cmd` — starts `install.ps1` without changing the execution policy.
+- `install.sh` — per-user installer shipped inside the Linux package.
 - `install.ps1` — per-user installer shipped inside the release ZIP. It also
   unblocks the installed files (clears the "Mark of the Web") so the wrapper
   runs without a per-invocation `-ExecutionPolicy Bypass`. See
   [Installing from a Release](../README.md#installing-from-a-release).
-- `install-readme.txt` — plain-text installation guide staged into the release
-  ZIP as `readme.txt`.
-- `build_release.ps1` — maintainer script that builds and packages the release
-  ZIP. See
+- `install-readme.txt` and `install-readme-linux.txt` — plain-text installation
+  guides staged into the packages as `readme.txt`.
+- `build_release.ps1` — maintainer script that builds and packages the
+  Windows and Linux releases. See
   [Creating a Release Package](../README.md#creating-a-release-package).
 
 ## PowerShell — `jcd.ps1`
@@ -47,9 +49,29 @@ jcd C:\some\directory
 Set `JCD_BIN` to point at a specific executable (defaults to `jcd_bin`). The
 integration tests use this override.
 
+## cmd.exe — `jcd.cmd`
+
+Put it in a directory on `PATH`, ideally next to `jcd_bin.exe`. It captures
+stdout in a temporary file, reads it as UTF-8, and applies the path with
+`cd /d`. It can share a directory with `jcd.ps1`: PowerShell always picks the
+latter. cmd.exe cannot change to a network path (`\\server\share`), so the
+wrapper reports an error for those.
+
+From a batch file, use `call jcd`.
+
+## bash — `jcd.sh`
+
+Source it from `~/.bashrc`; it defines the `jcd` function:
+
+```sh
+. ~/tools/jcd/jcd.sh
+```
+
+It uses the `jcd_bin` next to it, or the one on `PATH`. `cd -` returns to the
+previous directory.
+
 ## Planned
 
-- `jcd.cmd` — cmd.exe wrapper (`for /f` + `cd /d`).
-- `jcd.sh` / `jcd.fish` — POSIX shell and fish functions.
+- zsh and fish functions.
 
 See [`../specs/behavior.md`](../specs/behavior.md) §7 for the output protocol.
