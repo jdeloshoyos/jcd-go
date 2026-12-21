@@ -1,6 +1,7 @@
 # Go build output
 /jcd
 /*.exe
+/jcd_bin
 /dist/
 
 # Go test / coverage artifacts

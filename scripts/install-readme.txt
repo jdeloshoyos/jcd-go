@@ -4,16 +4,15 @@ JCD - Terminal Directory Navigator
 Install on Windows
 
 1. Extract this ZIP to a folder.
-2. Open PowerShell in that folder.
-3. Run the installer:
+2. Double-click install.cmd in that folder. If Windows warns that the file
+   was downloaded from the internet, choose to run it.
+
+   Or run the installer from PowerShell:
 
        powershell -ExecutionPolicy Bypass -File .\install.ps1
 
-   The Bypass switch is required because Windows blocks unsigned scripts
-   that were downloaded from the internet.
-
-4. Start a new PowerShell window.
-5. Run:
+3. Open a new PowerShell or Command Prompt window.
+4. Run:
 
        jcd
 
