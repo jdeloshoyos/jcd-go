@@ -53,6 +53,20 @@ func BenchmarkMatches(b *testing.B) {
 	}
 }
 
+// BenchmarkMatchesScanned measures matching over entries as ScanDir returns
+// them, with their folded names already cached.
+func BenchmarkMatchesScanned(b *testing.B) {
+	entries := benchmarkEntries(10000)
+	for i := range entries {
+		entries[i].folded = fold(entries[i].Name)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Matches(entries, "entry-099")
+	}
+}
+
 func BenchmarkScanDir(b *testing.B) {
 	dir := b.TempDir()
 	for i := 0; i < 1000; i++ {

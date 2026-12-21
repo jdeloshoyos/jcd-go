@@ -38,6 +38,77 @@ function Get-PathKey {
     return $Entry.Trim().TrimEnd('\')
 }
 
+# Adds $Entry to the Path value under HKCU\$SubKey unless an equivalent entry
+# is already present, and returns $true when the value was changed.
+#
+# The value is read with DoNotExpandEnvironmentNames and written back with its
+# original kind, so entries such as %USERPROFILE%\bin keep referring to the
+# variable instead of being frozen to its current value. (Reading through
+# [Environment]::GetEnvironmentVariable expands them, and writing the result
+# back would replace every reference with a literal path.) Entries are compared
+# after expansion, case-insensitively, ignoring a trailing '\'.
+function Add-UserPathEntry {
+    param(
+        [Parameter(Mandatory = $true)][string]$Entry,
+        [string]$SubKey = 'Environment'
+    )
+
+    $expandString = [Microsoft.Win32.RegistryValueKind]::ExpandString
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($SubKey)
+    try {
+        $raw = $key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $kind = $expandString
+        if ($null -ne $raw) {
+            $kind = $key.GetValueKind('Path')
+            if ($kind -ne [Microsoft.Win32.RegistryValueKind]::String) { $kind = $expandString }
+        }
+
+        $wanted = Get-PathKey ([Environment]::ExpandEnvironmentVariables($Entry))
+        if (-not [string]::IsNullOrEmpty($raw)) {
+            foreach ($existing in ($raw -split ';')) {
+                $existingKey = Get-PathKey ([Environment]::ExpandEnvironmentVariables($existing))
+                if ($existingKey -ne '' -and $existingKey -ieq $wanted) {
+                    return $false
+                }
+            }
+        }
+
+        if ([string]::IsNullOrEmpty($raw)) {
+            $newValue = $Entry
+        } else {
+            $newValue = $raw.TrimEnd(';') + ';' + $Entry
+        }
+        $key.SetValue('Path', $newValue, $kind)
+        return $true
+    } finally {
+        $key.Close()
+    }
+}
+
+# Tells running programs (Explorer, new terminals) that the user environment
+# changed, as [Environment]::SetEnvironmentVariable would. Failure is harmless:
+# the change still applies to programs started after the next sign-in.
+function Send-EnvironmentChange {
+    try {
+        if (-not ('JcdInstall.NativeMethods' -as [type])) {
+            Add-Type -Namespace JcdInstall -Name NativeMethods -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);
+'@
+        }
+        $result = [UIntPtr]::Zero
+        # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG, 5 s timeout.
+        [void][JcdInstall.NativeMethods]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result)
+    } catch {
+        Write-Verbose "Could not broadcast the environment change: $_"
+    }
+}
+
+# Dot-sourcing the script (as the tests do) only defines the functions above.
+if ($MyInvocation.InvocationName -eq '.') {
+    return
+}
+
 Write-Host 'Installing JCD...'
 Write-Host ''
 
@@ -103,29 +174,11 @@ Write-Ok 'Unblocked installed files'
 
 # --- Add the installation directory to the User PATH -------------------------
 
-$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-$installKey = Get-PathKey $installDir
-
-$alreadyOnPath = $false
-if (-not [string]::IsNullOrEmpty($userPath)) {
-    foreach ($entry in ($userPath -split ';')) {
-        if ((Get-PathKey $entry) -ieq $installKey) {
-            $alreadyOnPath = $true
-            break
-        }
-    }
-}
-
-if ($alreadyOnPath) {
-    Write-Ok 'User PATH already configured'
-} else {
-    if ([string]::IsNullOrEmpty($userPath)) {
-        $newPath = $installDir
-    } else {
-        $newPath = $userPath.TrimEnd(';') + ';' + $installDir
-    }
-    [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+if (Add-UserPathEntry -Entry $installDir) {
+    Send-EnvironmentChange
     Write-Ok 'Added installation directory to User PATH'
+} else {
+    Write-Ok 'User PATH already configured'
 }
 
 # --- Add the integration function to the PowerShell profile ------------------

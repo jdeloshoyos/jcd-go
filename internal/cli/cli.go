@@ -19,6 +19,8 @@ const (
 	ExitError    = 1
 	ExitUsage    = 2
 	ExitTooSmall = 3
+	// ExitNoMatch means a directory jump found no matching tracked directory.
+	ExitNoMatch = 4
 )
 
 // ModeInfo is the mode-selector line printed first on stdout for informational
@@ -41,19 +43,35 @@ const (
 
 // Options is the result of parsing the command line.
 type Options struct {
-	Action     Action
-	Dir        string
+	Action Action
+	// Dir is the single positional argument, when there is exactly one and no
+	// jump option was given. It names the start directory; when no such
+	// directory exists and it does not look like a path, it is used as a jump
+	// term instead (Terms then holds it too).
+	Dir string
+	// Terms are the directory-jump search terms.
+	Terms      []string
 	ConfigPath string
+	// Jump (-j, --jump) forces a jump even when a directory named like the
+	// term exists.
+	Jump bool
+	// List (--list) prints the ranked jump candidates instead of jumping.
+	List bool
+	// Interactive (-i, --interactive) opens Quick Access filtered by Terms.
+	Interactive bool
 }
 
-// ErrTooManyArgs is returned when more than one directory is given.
-var ErrTooManyArgs = errors.New("too many arguments")
+// ErrNoTerms is returned when a jump option is given without search terms.
+var ErrNoTerms = errors.New("a jump needs at least one search term")
 
 // ParseArgs parses the command line (without the program name).
 //
-// The first positional argument is the start directory. A leading "--"
-// terminates option parsing, so directories whose names begin with "-" can be
-// reached with `jcd -- -dirname`.
+// With exactly one positional argument and no jump option, that argument is
+// the start directory (or, if no such directory exists, a jump term; see
+// LooksLikePath). Several positional arguments, or any jump option, make every
+// positional argument a jump term. A leading "--" terminates option parsing,
+// so directories whose names begin with "-" can be reached with
+// `jcd -- -dirname`.
 func ParseArgs(args []string) (Options, error) {
 	opts := Options{Action: ActionRun}
 	var positional []string
@@ -81,6 +99,15 @@ func ParseArgs(args []string) (Options, error) {
 		case strings.HasPrefix(arg, "--config="):
 			opts.ConfigPath = strings.TrimPrefix(arg, "--config=")
 
+		case arg == "--jump" || arg == "-j":
+			opts.Jump = true
+
+		case arg == "--list":
+			opts.List = true
+
+		case arg == "--interactive" || arg == "-i":
+			opts.Interactive = true
+
 		case strings.HasPrefix(arg, "-") && arg != "-":
 			return Options{}, fmt.Errorf("unknown option %q", arg)
 
@@ -89,15 +116,40 @@ func ParseArgs(args []string) (Options, error) {
 		}
 	}
 
-	switch len(positional) {
-	case 0:
-		return opts, nil
-	case 1:
-		opts.Dir = positional[0]
-		return opts, nil
-	default:
-		return Options{}, ErrTooManyArgs
+	jumpOption := opts.Jump || opts.List || opts.Interactive
+	if jumpOption && len(positional) == 0 {
+		return Options{}, ErrNoTerms
 	}
+	if len(positional) == 0 {
+		return opts, nil
+	}
+	opts.Terms = positional
+	if len(positional) == 1 && !jumpOption {
+		opts.Dir = positional[0]
+	}
+	return opts, nil
+}
+
+// LooksLikePath reports whether arg was clearly meant as a path rather than a
+// jump term: it contains a path separator, starts with a drive ("C:"), or is
+// "." or "..". Such an argument that names no directory is an error, never a
+// jump.
+func LooksLikePath(arg string) bool {
+	if arg == "." || arg == ".." {
+		return true
+	}
+	if strings.ContainsAny(arg, `/\`) {
+		return true
+	}
+	return len(arg) >= 2 && arg[1] == ':' &&
+		((arg[0] >= 'a' && arg[0] <= 'z') || (arg[0] >= 'A' && arg[0] <= 'Z'))
+}
+
+// NotFoundError reports that a start directory does not exist.
+type NotFoundError struct{ Path string }
+
+func (e *NotFoundError) Error() string {
+	return fmt.Sprintf("%s is not a valid directory or does not exist", e.Path)
 }
 
 // Usage writes the help text to w.
@@ -106,6 +158,10 @@ func Usage(w io.Writer, version string) {
 
 Usage:
   jcd [directory]
+  jcd <terms...>            jump to the best matching tracked directory
+  jcd -j|--jump <terms...>  jump even if a directory with that name exists
+  jcd --list <terms...>     list the matching tracked directories, best first
+  jcd -i <terms...>         open Quick Access filtered by the terms
   jcd --config <path> [directory]
   jcd --version
   jcd --help
@@ -118,6 +174,15 @@ and F1 (or ?) for help.
 Esc quits and prints the final directory to stdout so a shell wrapper (for
 example scripts/jcd.ps1) can change into it. Ctrl+C cancels: it quits without
 printing a directory, so the shell stays where it was.
+
+Jump:
+  A single argument that names an existing directory opens it, as before.
+  Otherwise the arguments are search terms matched against the directories in
+  Quick Access (favorites, recent, and frequent), ignoring case and accents.
+  Every term must appear in the path in order, and the last one must appear in
+  the final folder name. The best match wins: exact folder name, then prefix,
+  then substring; favorites first; then the most used and recent. When nothing
+  matches, jcd exits with status 4.
 
 Configuration:
   An optional JSON file selects the theme, initial sort, and mouse support.
@@ -155,7 +220,7 @@ func ResolveStartDir(arg, cwd string) (string, error) {
 	info, err := os.Stat(abs)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return "", fmt.Errorf("%s is not a valid directory or does not exist", abs)
+			return "", &NotFoundError{Path: abs}
 		}
 		return "", fmt.Errorf("%s: %w", abs, err)
 	}

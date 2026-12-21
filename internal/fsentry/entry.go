@@ -111,6 +111,18 @@ type Entry struct {
 	ModTime   time.Time
 	Attrs     Attributes
 	DriveType DriveType
+
+	// folded caches Fold(Name) for searching. ScanDir fills it; entries built
+	// elsewhere fold their name on demand.
+	folded string
+}
+
+// FoldedName returns the case- and diacritic-folded name used for matching.
+func (e Entry) FoldedName() string {
+	if e.folded != "" || e.Name == "" {
+		return e.folded
+	}
+	return fold(e.Name)
 }
 
 // IsDirLike reports whether the entry behaves like a directory for sorting and

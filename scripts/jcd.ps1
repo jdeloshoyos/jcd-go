@@ -25,15 +25,24 @@ $global:LASTEXITCODE = 0
 # (for example CP850). That corrupts non-ASCII paths: the UTF-8 bytes for "á"
 # (0xC3 0xA1) are read as two OEM characters, turning "Imágenes" into
 # "Im├ígenes". Force UTF-8 for the call, then restore the previous encoding.
-$oldOutputEncoding = [Console]::OutputEncoding
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+# Hosts without a console (for example the PowerShell ISE) cannot change the
+# encoding; the call still runs there.
+$oldOutputEncoding = $null
 try {
+    try {
+        $oldOutputEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    } catch {
+        $oldOutputEncoding = $null
+    }
     $result = & $binary @args
 } catch {
     [Console]::Error.WriteLine("jcd: failed to run '$binary': $_")
     return
 } finally {
-    [Console]::OutputEncoding = $oldOutputEncoding
+    if ($null -ne $oldOutputEncoding) {
+        try { [Console]::OutputEncoding = $oldOutputEncoding } catch { }
+    }
 }
 
 if ($LASTEXITCODE -ne 0) {
@@ -54,8 +63,9 @@ if ($raw[0] -eq 'Information') {
     return
 }
 
-$lines = $raw |
-    Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+# @() keeps a single remaining line an array, so $lines[-1] is that line and
+# not its last character.
+$lines = @($raw | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
 if ($lines.Count -eq 0) {
     return

@@ -24,6 +24,10 @@ Commands:
   F2                        Cycle the sort mode
   F3                        Start a search (or start typing)
   F4                        Open Quick Access
+  F5                        Refresh the listing
+  F9                        Actions on the highlighted entry
+  Ctrl+D                    Toggle the current directory as a
+                            favorite (header shows ★)
 
 Search:
   Matching ignores case and accents and matches anywhere in the name.
@@ -40,8 +44,29 @@ Quick Access (F4):
   removed middle folders are shown as "...".
     Up / Down   Move the selection
     Enter       Jump to the directory and quit (the shell enters it)
-    F           Toggle the selected entry's favorite status
-    Esc         Close the popup without navigating
+    Typing      Filter all tracked directories (as jcd <terms>)
+    Backspace   Edit the filter
+    F2          Toggle the selected entry's favorite status
+    Del         Forget the selected entry (favorites ask first)
+    Esc         Clear the filter, or close the popup
+
+Actions (F9):
+  Act on the highlighted entry (the current directory when the
+  listing is empty). For a file, Explorer and the terminal use its
+  folder.
+    E           Open in File Explorer
+    T           Open a terminal there (Windows Terminal or
+                PowerShell)
+    C           Open in VS Code (or the configured editor)
+    P / N       Copy the full path / the name
+    Esc         Close the menu
+
+Jump from the command line:
+  jcd <terms>         Jump to the best matching tracked directory
+  jcd --list <terms>  Show the ranked matches
+  jcd -i <terms>      Open Quick Access filtered by the terms
+  The last term must appear in the final folder name. A single
+  argument that is an existing directory opens it instead.
 
 Launching programs:
   Enter on an executable file (any PATHEXT extension such as .exe,
@@ -75,7 +100,8 @@ Links:
 
 Configuration:
   An optional config.json can select the theme ("default" or "mono"),
-  the initial sort, and mouse support. See the project README.
+  the initial sort, mouse support, and the programs used by the
+  actions ("openers"). See the project README.
 
 Sizes use IEC units: B, KiB, MiB, GiB, TiB, ... (1 KiB = 1024 B).
 

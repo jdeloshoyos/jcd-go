@@ -25,9 +25,10 @@ parsing, and redraw.
 ```
 cmd/jcd/              command entry point: arguments, run loop, output protocol
 internal/cli/         start-directory resolution, argument parsing, exit codes
-internal/config/      optional JSON configuration (theme, sort, mouse)
+internal/config/      optional JSON configuration (theme, sort, mouse, openers)
 internal/fsentry/     portable model + pure logic (no TUI, no OS-specific code)
 internal/history/     tracked-directory store for Quick Access
+internal/jump/        matching and ranking of tracked directories (jump, Quick Access filter)
 internal/tui/         Bubble Tea model, update, view, styles, help
 internal/platform/    the only package with build-tagged OS-specific code
 internal/version/     semantic version, single source of truth
@@ -51,6 +52,9 @@ cmd/jcd  ──────────────►  internal/tui  ───�
 
 - `internal/fsentry` imports **only the standard library**. It must stay free
   of terminal and OS-specific dependencies.
+- `internal/jump` imports `internal/history` (the tracked entries) and
+  `internal/fsentry` (`Fold`), so jump matching and the listing search share
+  one folding rule. It has no terminal or OS dependencies.
 - `internal/history` also imports only the standard library. It owns the
   tracked-directory store used by Quick Access and has no terminal
   dependencies.
@@ -61,7 +65,10 @@ cmd/jcd  ──────────────►  internal/tui  ───�
   list). It does not import `cmd`.
 - `cmd/jcd` wires everything together and owns process exit. It loads the
   history store, passes it to the TUI, records the final selection, and saves
-  the store.
+  the store. It also runs directory jumps (`resolveTarget` decides between
+  opening a directory and jumping; `runJump` ranks with `internal/jump`,
+  probes candidates, and reports the target) without starting the TUI.
+- `internal/tui` imports `internal/jump` for the Quick Access filter.
 
 Because OS-specific attribute extraction is injected into `fsentry.ScanDir` as
 a function (`fsentry.AttrFunc`), the platform package implements the interface
@@ -83,6 +90,9 @@ without creating an import cycle.
   a `KindFile`.
 - `Sort`, `Matches`, `CountMatches`, `NthMatch`, `HumanFileSize` — pure
   helpers.
+- `Fold` — the case- and diacritic-folding used by every match in the app.
+  `ScanDir` caches each entry's folded name (`Entry.FoldedName`), so a search
+  keystroke compares precomputed strings instead of re-folding every name.
 
 `TotalBytes` sums **regular files only**, so it is meaningful and stable across
 platforms (on Windows, directory sizes are zero, so this matches the legacy
@@ -165,8 +175,15 @@ configuration file.
 | `drives_unix.go`     | Return `/` as the single root. |
 | `open_windows.go`    | Open a file with `ShellExecuteW` (no command interpreter), COM-initialized on a locked OS thread. |
 | `open_unix.go`       | Open a file with `open` (macOS) or `xdg-open` (Linux), passing the path as a single argument. |
+| `canonical_windows.go` | `CanonicalPath`: on-disk spelling of each component via `FindFirstFileW`. |
+| `canonical_unix.go`  | `CanonicalPath`: `filepath.Clean` (names are case-sensitive). |
 | `exec_windows.go`    | `IsExecutable`: `PATHEXT` extensions plus other launchable types. |
 | `exec_unix.go`       | `IsExecutable`: regular files with an execute bit. |
+| `launch.go`          | `RunOpener` (configured openers, `{path}` substitution) and the shared detached `start`; portable. |
+| `launch_windows.go`  | `OpenFolder` (`ShellExecuteW`), `OpenTerminal` (`wt.exe -d .` in the folder, else PowerShell), `OpenEditor` (`Code.exe`, never `code.cmd`); new console per program. |
+| `launch_unix.go`     | `OpenFolder`, `OpenTerminal`, `OpenEditor` for macOS and Linux; programs start in a new session. |
+| `clipboard_windows.go` | `CopyText` through the Win32 clipboard API (`CF_UNICODETEXT`). |
+| `clipboard_unix.go`  | `CopyText` through `pbcopy`, `wl-copy`, `xclip`, or `xsel`; `ErrNoProgram` otherwise (the TUI then uses OSC 52). |
 
 ## 7. Testing strategy
 
@@ -192,7 +209,9 @@ configuration file.
 - **Golden tests** for `View()` covering browsing, search, help, drives, Quick
   Access, the launch confirmation, and small terminals.
 - **Integration tests** for the PowerShell wrapper: success, failure,
-  cancellation (no output), and special/Unicode paths.
+  cancellation (no output), single-line output, and special/Unicode paths;
+  and for the installer's PATH update (unexpanded entries, value kind,
+  idempotence), run against a throwaway registry key.
 - **Benchmarks** for sorting, searching, and scanning large listings.
 - **CI matrix** on `windows-latest`, `ubuntu-latest`, and `macos-latest`, with
   a formatting gate and a race-detector run on Linux.
@@ -212,7 +231,11 @@ configuration file.
   release: it copies the files to `%LOCALAPPDATA%\Programs\JCD`, unblocks them
   (clearing the "Mark of the Web" so the wrapper runs under a normal execution
   policy), adds that directory to the User `PATH`, and appends a `jcd` function
-  to `$PROFILE`. It is idempotent and never touches `%AppData%\jcd`.
+  to `$PROFILE`. It is idempotent and never touches `%AppData%\jcd`. The PATH
+  update (`Add-UserPathEntry`) reads and writes the registry value directly
+  so variable references and the `REG_EXPAND_SZ` kind survive. Dot-sourcing
+  the script only defines its functions, which lets the integration tests
+  exercise them against a throwaway `HKCU\Software\JCD-Test-*` key.
 - Semantic versioning; the current release is `1.4.0`.
 
 ## 9. Deliberate design decisions

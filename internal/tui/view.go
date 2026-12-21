@@ -13,9 +13,9 @@ import (
 
 const dateLayout = "2006/01/02 15:04:05"
 
-const footerKeys = "[↑↓]=Move [Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F1]=Help [ESC]=Quit"
+const footerKeys = "[Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F9]=Actions [F1]=Help [ESC]=Quit"
 
-const footerDriveKeys = "[↑↓]=Select [Enter]=Open [F1]=Help [ESC]=Quit"
+const footerDriveKeys = "[↑↓]=Select [Enter]=Open [F9]=Actions [F1]=Help [ESC]=Quit"
 
 // View implements tea.Model.
 func (m Model) View() tea.View {
@@ -65,10 +65,15 @@ func (m Model) renderBrowser() string {
 
 func (m Model) renderPath() string {
 	label := m.dir
+	marker := ""
 	if m.state == StateDriveSelect {
 		label = "System drives"
+	} else if m.history != nil && m.history.IsFavorite(m.dir) {
+		// The marker stays visible; only the path is shortened.
+		marker = "★ "
 	}
-	return m.theme.HeaderPath.Width(m.width).Render(truncatePath(label, m.width))
+	avail := m.width - lipgloss.Width(marker)
+	return m.theme.HeaderPath.Width(m.width).Render(marker + truncatePath(displaySafe(label), avail))
 }
 
 func (m Model) renderInfo() string {
@@ -123,7 +128,7 @@ func (m Model) renderEntry(e fsentry.Entry, selected bool) string {
 	}
 	prefix := mask + " " + date + " "
 
-	name := truncate(e.Name, m.width-len(prefix)-len(suffix), "…")
+	name := truncate(displaySafe(e.Name), m.width-len(prefix)-len(suffix), "…")
 	start, end := m.matchRange(name)
 
 	if selected {
@@ -185,6 +190,9 @@ func (m Model) renderFooter() string {
 	if m.state == StateConfirmRun {
 		return m.renderConfirmFooter()
 	}
+	if m.state == StateActions {
+		return m.renderActionsFooter()
+	}
 	if m.status != "" {
 		return m.theme.Status.Width(m.width).Render(truncate(m.status, m.width, "…"))
 	}
@@ -212,7 +220,7 @@ func (m Model) renderSearchFooter() string {
 func (m Model) renderConfirmFooter() string {
 	right := "[Y]=Run [N]/[Esc]=Cancel"
 	avail := m.width - lipgloss.Width(right) - 1 - len(`Run "" ? This launches a program.`)
-	name := truncate(filepath.Base(m.confirmPath), max(1, avail), "…")
+	name := truncate(displaySafe(filepath.Base(m.confirmPath)), max(1, avail), "…")
 	left := fmt.Sprintf(`Run "%s"? This launches a program.`, name)
 	return m.theme.Status.Width(m.width).Render(twoColumn(left, right, m.width))
 }

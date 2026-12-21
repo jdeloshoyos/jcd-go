@@ -156,6 +156,23 @@ func TestPowerShellWrapperIgnoresFailure(t *testing.T) {
 	runWrapper(t, shell, wrapper, mock, start, target, start)
 }
 
+// TestPowerShellWrapperSingleLineOutput guards the array handling: with only
+// one non-empty line, PowerShell would otherwise index the string itself and
+// take its last character as the target.
+func TestPowerShellWrapperSingleLineOutput(t *testing.T) {
+	shell := findPowerShell(t)
+	wrapper := wrapperPath(t)
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mock := writeMock(t, dir, "Write-Output $args[0]\n")
+
+	runWrapper(t, shell, wrapper, mock, "", target, target)
+}
+
 // TestPowerShellWrapperCancelLeavesLocation covers Ctrl+C: jcd exits 0 without
 // writing anything to stdout, and the wrapper must leave the location alone.
 func TestPowerShellWrapperCancelLeavesLocation(t *testing.T) {

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestLoadEmptyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg != Default() {
+	if !reflect.DeepEqual(cfg, Default()) {
 		t.Errorf("Load(\"\") = %+v, want defaults", cfg)
 	}
 }
@@ -38,7 +39,7 @@ func TestLoadMissingFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg != Default() {
+	if !reflect.DeepEqual(cfg, Default()) {
 		t.Errorf("Load(missing) = %+v, want defaults", cfg)
 	}
 }
@@ -137,5 +138,43 @@ func TestHistoryPath(t *testing.T) {
 	}
 	if path == DefaultPath() {
 		t.Error("HistoryPath() must not equal DefaultPath()")
+	}
+}
+
+func TestLoadOpeners(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	data := `{"openers": {"editor": ["notepad++.exe", "-multiInst", "{path}"], "terminal": ["alacritty.exe"]}}`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.ValidateOpeners(); err != nil {
+		t.Fatalf("ValidateOpeners: %v", err)
+	}
+	if got := cfg.Openers["editor"]; len(got) != 3 || got[2] != "{path}" {
+		t.Errorf("editor opener = %q", got)
+	}
+}
+
+func TestValidateOpeners(t *testing.T) {
+	tests := []struct {
+		name    string
+		openers map[string][]string
+		wantErr bool
+	}{
+		{"none", nil, false},
+		{"valid", map[string][]string{"explorer": {"doublecmd.exe", "{path}"}}, false},
+		{"unknown name", map[string][]string{"browser": {"x"}}, true},
+		{"empty", map[string][]string{"editor": {}}, true},
+		{"blank program", map[string][]string{"terminal": {" ", "{path}"}}, true},
+	}
+	for _, tt := range tests {
+		err := Config{Openers: tt.openers}.ValidateOpeners()
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: err = %v, wantErr %v", tt.name, err, tt.wantErr)
+		}
 	}
 }

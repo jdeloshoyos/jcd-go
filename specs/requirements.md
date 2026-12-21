@@ -21,6 +21,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-START-6`  | The app supports `--version` / `-v` and `--help` / `-h`. |
 | `FR-START-7`  | A leading `--` ends option parsing, so directories whose names begin with `-` can be passed. Unknown options are usage errors. |
 | `FR-START-8`  | Paths containing spaces, Unicode, and shell-special characters are supported. |
+| `FR-START-9`  | On Windows the start directory is spelled as stored on disk (drive letter upper-cased, on-disk case for each component, 8.3 short names expanded), without resolving links. |
 
 ### 1.2 Listing
 
@@ -80,6 +81,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-DISP-5`  | The selected entry is clearly highlighted. |
 | `FR-DISP-6`  | The footer shows the primary key hints. |
 | `FR-DISP-7`  | Sizes use standard IEC units (`B`, `KiB`, `MiB`, `GiB`, …). |
+| `FR-DISP-8`  | Control characters in names and paths are displayed as `?`, so names cannot inject terminal escape sequences. |
 
 ### 1.7 Help
 
@@ -109,6 +111,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-EXIT-5`  | A PowerShell wrapper prints the banner and a "Changing current directory to …" line, then applies the returned path with `Set-Location`. |
 | `FR-EXIT-6`  | `--help` and `--version` prefix their stdout with an `Information` mode-selector line; the wrapper relays the remaining text verbatim (preserving blank lines) and changes no directory. |
 | `FR-EXIT-7`  | Ctrl+C cancels from any state: the app writes nothing to stdout, records no visit, and exits `0`, so the shell's location is unchanged. |
+| `FR-EXIT-8`  | A target path containing a line break is not reported; the app prints an error and exits `1`. |
 
 ### 1.10 Configuration and mouse
 
@@ -118,7 +121,8 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-CONF-2`   | The theme is selectable (`default` or `mono`). |
 | `FR-CONF-3`   | The initial sort mode is configurable. |
 | `FR-CONF-4`   | Mouse support is configurable and off by default. |
-| `FR-CONF-5`   | An invalid configuration file, theme, or sort value is a usage error. |
+| `FR-CONF-5`   | An invalid configuration file, theme, sort value, or opener is a usage error. |
+| `FR-CONF-6`   | `openers` can replace the programs of the Explorer, terminal, and editor actions with an argument array in which `{path}` is replaced by the target; no shell is involved. |
 | `FR-MOUSE-1`  | With mouse enabled, the wheel moves the selection and scrolls the help screen. |
 | `FR-MOUSE-2`  | With mouse enabled, left-clicking an entry selects it. |
 
@@ -132,15 +136,44 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-QA-4`  | Favorites shows all favorites; Recent shows the 10 most recently visited non-favorites; Frequent shows the 10 most visited non-favorites. A directory appears in only one section. |
 | `FR-QA-5`  | Up/Down move between directory entries, skipping section headers; PgUp/PgDn and Home/End also move the selection. |
 | `FR-QA-6`  | Enter jumps to the selected directory and quits, so the wrapper changes the shell directory. |
-| `FR-QA-7`  | Esc closes the popup without navigating; F toggles the selected entry's favorite status and refreshes the list immediately. |
+| `FR-QA-7`  | Esc closes the popup without navigating (after clearing an active filter); F2 toggles the selected entry's favorite status and refreshes the list immediately. |
 | `FR-QA-8`  | Favorite entries show a `★` indicator; non-favorites do not. |
 | `FR-QA-9`  | Long paths are middle-truncated at segment boundaries, preserving the beginning and end and replacing removed middle segments with `...`. |
 | `FR-QA-10` | The tracked history is persisted separately from the configuration in `<UserConfigDir>/jcd/tracked.json`. |
 | `FR-QA-11` | The history file is written atomically, and saving merges with the file on disk so concurrent sessions do not lose each other's visits or favorite changes. |
 | `FR-QA-12` | A history file that cannot be parsed is preserved as `tracked.json.corrupt-<timestamp>` and never overwritten; an unreadable file is left untouched and the session does not save. Either case prints a warning on stderr and does not prevent navigation. |
 | `FR-QA-13` | Only non-favorite directories that are positively known to be gone (missing while their volume root is reachable) are removed automatically; favorites and unreachable locations are kept. Existence checks run concurrently with a time bound, so offline locations never block the interface or the exit. |
+| `FR-QA-14` | Typing in Quick Access filters it with the directory-jump rules over every tracked directory, ranked like `jcd <terms>`; Backspace edits the filter. |
+| `FR-QA-15` | Del forgets the selected entry; forgetting a favorite requires confirmation with `Y`. |
+| `FR-QA-16` | Ctrl+D toggles the current directory's favorite status from the listing, adding it to the history when needed, and the header marks a favorite current directory with `★`. |
 
-### 1.12 Installation and distribution
+### 1.12 Directory jump
+
+| ID           | Requirement |
+| ------------ | ----------- |
+| `FR-JUMP-1`  | A single argument that names an existing directory opens the interface there. A plain-name argument that names no directory, several arguments, or `-j`/`--jump` jump to a tracked directory instead. A path-like argument (`\`, `/`, `C:`, `.`, `..`) that names no directory remains a usage error. |
+| `FR-JUMP-2`  | Matching is case- and diacritic-insensitive; every term must occur in the path in order, and the last term must occur in the last path component. |
+| `FR-JUMP-3`  | Matches rank by leaf fit (exact, prefix, substring), then favorites first, then frecency (visits weighted ×4/×2/×0.5/×0.25 by age under an hour/day/week/older), then path. |
+| `FR-JUMP-4`  | The current directory and directories that are not known to be present are never jump targets; existence checks are time-bounded. |
+| `FR-JUMP-5`  | A successful jump starts no interface, writes the banner and path like a normal exit, records the visit, and exits `0`. |
+| `FR-JUMP-6`  | When nothing usable matches, the app writes nothing to stdout, records nothing, explains the reason on stderr, and exits `4`. |
+| `FR-JUMP-7`  | `--list <terms>` prints the `Information` marker and the ranked matches with favorite marks, visit counts, last-visit dates, and skip reasons, without recording anything. |
+| `FR-JUMP-8`  | `-i <terms>` opens the interface with Quick Access filtered by the terms. |
+| `FR-JUMP-9`  | `-j`, `--list`, and `-i` require at least one term; otherwise they are usage errors. |
+
+### 1.13 Directory actions
+
+| ID          | Requirement |
+| ----------- | ----------- |
+| `FR-ACT-1`  | F9 opens an action menu, in the footer, for the highlighted entry (the current directory when the listing is empty), from browsing and from the drive list. |
+| `FR-ACT-2`  | The menu offers: show in the file manager (`E`), open a terminal (`T`), open in the editor (`C`), copy the full path (`P`), and copy the name (`N`); Esc or F9 closes it and other keys are ignored. |
+| `FR-ACT-3`  | For a file, the file manager and terminal use its folder; programs start in that folder. |
+| `FR-ACT-4`  | Programs start detached, in their own window, without a command interpreter, resolved on `PATH` only (never from the current directory); on Windows the editor is `Code.exe`, never the `code.cmd` script, and Windows Terminal receives the folder as its working directory, not as an argument. |
+| `FR-ACT-5`  | Actions keep jcd running and report their result or error on the status line. |
+| `FR-ACT-6`  | Copying uses the native clipboard and falls back to the terminal clipboard (OSC 52) when no clipboard tool exists. |
+| `FR-ACT-7`  | F5 refreshes the listing (or the drive list), keeping the selection on the same name when it still exists. |
+
+### 1.14 Installation and distribution
 
 | ID            | Requirement |
 | ------------- | ----------- |
@@ -148,7 +181,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-INST-2`   | `install.ps1` locates `jcd_bin.exe` and `jcd.ps1` next to itself via `$PSScriptRoot` and fails with a clear error if either is missing. |
 | `FR-INST-3`   | The installer installs for the current user only, into `%LOCALAPPDATA%\Programs\JCD`, creating the directory if needed; it never requires administrator privileges. |
 | `FR-INST-4`   | The installer copies `jcd_bin.exe` and `jcd.ps1` into the installation directory, replacing existing files on upgrade. |
-| `FR-INST-5`   | The installer adds the installation directory to the **User** `PATH` only, never the system `PATH`, without creating duplicates, and is safe to run repeatedly. |
+| `FR-INST-5`   | The installer adds the installation directory to the **User** `PATH` only, never the system `PATH`, without creating duplicates, and is safe to run repeatedly. Existing entries are preserved exactly: the value is read without expanding variables (`%USERPROFILE%\…` stays a reference) and written back with its original registry kind (`REG_EXPAND_SZ` stays `REG_EXPAND_SZ`). Duplicates are detected after expansion, case-insensitively, ignoring a trailing `\`. Running programs are notified of the change (`WM_SETTINGCHANGE`). |
 | `FR-INST-6`   | The installer adds the `jcd` integration function to the current user's `$PROFILE`, creating missing directories and files, preserving existing contents, avoiding duplicates, and is safe to run repeatedly. |
 | `FR-INST-7`   | The installer never removes user data; `%AppData%\jcd\config.json` and `%AppData%\jcd\tracked.json` are preserved across upgrades. |
 | `FR-INST-8`   | Already-configured conditions (existing installation directory, PATH entry, or profile block) are reported as informational, not as errors. |

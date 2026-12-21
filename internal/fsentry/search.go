@@ -16,7 +16,7 @@ func Matches(entries []Entry, query string) []int {
 	}
 	var out []int
 	for i, e := range entries {
-		if strings.Contains(fold(e.Name), q) {
+		if strings.Contains(e.FoldedName(), q) {
 			out = append(out, i+1)
 		}
 	}

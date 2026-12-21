@@ -47,6 +47,7 @@ func snapshotModel() Model {
 		theme:     DefaultTheme(),
 		probePath: func(string) history.PathState { return history.PathPresent },
 		openFile:  func(string) error { return nil },
+		actions:   newActionSet(nil),
 	}
 }
 
@@ -80,6 +81,11 @@ func TestSnapshots(t *testing.T) {
 			m.state = StateConfirmRun
 			m.confirmPath = "/demo/project/main.go"
 		}},
+		{"actions", func(m *Model) {
+			m.cursor = 1
+			m.state = StateActions
+			m.target = actionTarget{path: "/demo/project/docs", folder: "/demo/project/docs", name: "docs"}
+		}},
 		{"too_small", func(m *Model) {
 			m.width = 40
 			m.height = 10
@@ -93,6 +99,16 @@ func TestSnapshots(t *testing.T) {
 				{Path: `C:\repos\client-x`, VisitCount: 2, LastVisitedUtc: base.Add(1 * time.Hour)},
 			})
 			m.openQuickAccess()
+		}},
+		{"quick_access_filter", func(m *Model) {
+			base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			m.history.Replace([]history.TrackedDirectory{
+				{Path: `C:\projects\jcd`, VisitCount: 4, LastVisitedUtc: base, Favorite: true},
+				{Path: `C:\users\jaime\documents\projects\doccompose\backend`, VisitCount: 1, LastVisitedUtc: base},
+				{Path: `C:\work\backend-tools`, VisitCount: 9, LastVisitedUtc: base},
+				{Path: `D:\temp`, VisitCount: 7, LastVisitedUtc: base},
+			})
+			m.openQuickAccessWith("back")
 		}},
 	}
 

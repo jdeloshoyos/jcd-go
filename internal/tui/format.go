@@ -2,10 +2,34 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
+
+// displaySafe replaces control characters (C0, DEL, and C1, which include the
+// ESC that starts terminal escape sequences) with '?', so a file name can never
+// move the cursor, recolor the screen, or send commands to the terminal.
+// Unix filesystems allow such characters in names; Windows does not.
+func displaySafe(s string) string {
+	clean := true
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, s)
+}
 
 // truncate shortens s to at most width display cells, appending tail when it
 // does not fit. ANSI sequences and wide characters are handled correctly.

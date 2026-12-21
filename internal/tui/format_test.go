@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
@@ -117,5 +118,35 @@ func TestSplitPathParts(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+func TestDisplaySafe(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"plain name.txt", "plain name.txt"},
+		{"café-日本", "café-日本"},
+		{"evil\x1b[2Jname", "evil?[2Jname"},
+		{"bell\x07\ttab", "bell??tab"},
+		{"new\nline", "new?line"},
+		{"del\x7f", "del?"},
+		{"c1\u009bcsi", "c1?csi"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := displaySafe(tt.in); got != tt.want {
+			t.Errorf("displaySafe(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestRenderEntryNeutralizesEscapes(t *testing.T) {
+	m := snapshotModel()
+	m.listing.Entries[0].Name = "x\x1b]0;pwned\x07y"
+	out := m.render()
+	if strings.Contains(out, "\x1b]0;pwned") {
+		t.Error("an escape sequence from a file name reached the output")
+	}
+	if !strings.Contains(out, "x?]0;pwned?y") {
+		t.Error("the sanitized name is not shown")
 	}
 }

@@ -186,6 +186,9 @@ func (s *Store) merge(disk []TrackedDirectory) []TrackedDirectory {
 		}
 
 		cur := out[i]
+		if d.Path != base.Path {
+			cur.Path = d.Path // respelled here (see Record)
+		}
 		cur.VisitCount += d.VisitCount - base.VisitCount
 		if cur.VisitCount < 1 {
 			cur.VisitCount = 1
@@ -224,6 +227,9 @@ func (s *Store) Record(path string) {
 	key := pathKey(path)
 	for i := range s.dirs {
 		if pathKey(s.dirs[i].Path) == key {
+			// The latest spelling wins, so old "c:\users\..." variants are
+			// replaced by the canonical one as directories are revisited.
+			s.dirs[i].Path = path
 			s.dirs[i].VisitCount++
 			s.dirs[i].LastVisitedUtc = now
 			s.prune()
@@ -252,10 +258,67 @@ func (s *Store) ToggleFavorite(path string) bool {
 	return false
 }
 
+// IsFavorite reports whether path is tracked as a favorite.
+func (s *Store) IsFavorite(path string) bool {
+	key := pathKey(path)
+	for _, d := range s.dirs {
+		if pathKey(d.Path) == key {
+			return d.Favorite
+		}
+	}
+	return false
+}
+
+// SetFavorite marks or unmarks path as a favorite. An untracked path is added
+// (with no visits) when it is marked, so any directory can be bookmarked
+// without leaving it first.
+func (s *Store) SetFavorite(path string, favorite bool) {
+	key := pathKey(path)
+	for i := range s.dirs {
+		if pathKey(s.dirs[i].Path) == key {
+			s.dirs[i].Favorite = favorite
+			return
+		}
+	}
+	if !favorite {
+		return
+	}
+	s.dirs = append(s.dirs, TrackedDirectory{
+		Path:           path,
+		LastVisitedUtc: time.Now().UTC(),
+		Favorite:       true,
+	})
+	s.prune()
+}
+
+// Remove forgets path and reports whether it was tracked. The removal is
+// carried into the file by the next Save, like any other change.
+func (s *Store) Remove(path string) bool {
+	key := pathKey(path)
+	for i := range s.dirs {
+		if pathKey(s.dirs[i].Path) == key {
+			s.dirs = append(s.dirs[:i], s.dirs[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
 // Replace sets the whole collection, copying dirs. It is useful for importing
 // data and for deterministic tests.
 func (s *Store) Replace(dirs []TrackedDirectory) {
 	s.dirs = append([]TrackedDirectory(nil), dirs...)
+}
+
+// All returns a copy of the tracked directories in collection order.
+func (s *Store) All() []TrackedDirectory {
+	return append([]TrackedDirectory(nil), s.dirs...)
+}
+
+// SamePath reports whether a and b name the same directory, comparing
+// case-insensitively on Windows as the store does.
+func SamePath(a, b string) bool {
+	return pathKey(a) == pathKey(b)
 }
 
 // Paths returns the tracked paths in collection order.

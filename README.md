@@ -125,13 +125,37 @@ jcd -- -dashdir          # a directory whose name begins with '-'
 `jcd --help` and `jcd --version` print their output through the wrapper just as
 the executable would when run directly.
 
+### Jumping to a directory
+
+`jcd` remembers the directories you choose (see [Quick Access](#configuration)),
+so you can jump back to one without opening the interface:
+
+```powershell
+jcd backend              # best match whose folder name contains "backend"
+jcd doc back             # several terms, in order; the last one is in the folder name
+jcd --list jcd           # show the ranked matches without jumping
+jcd -j src               # jump even if a folder named "src" exists here
+jcd -i proj              # open Quick Access filtered by "proj"
+```
+
+- A single argument that names an existing directory still opens it, as
+  before. Only a plain name that is not a directory here becomes a jump; an
+  argument that looks like a path (`.\x`, `C:\x`, `a\b`) never does.
+- Matching ignores case and accents. Every term must appear in the path in
+  order, and the last term must appear in the final folder name.
+- The best match wins: an exact folder name, then a prefix, then a substring;
+  favorites first; then the most used and most recent.
+- The current directory and directories that are unavailable are skipped.
+  When nothing matches, jcd exits with status `4` and says why.
+
 The wrapper must run in your current PowerShell session (via the function or
 alias above), not in a separate process. `JCD_BIN` overrides the executable it
 invokes; it defaults to `jcd_bin`.
 
 ## Configuration
 
-An optional JSON file can select the theme, initial sort, and mouse support.
+An optional JSON file can select the theme, initial sort, mouse support, and
+the programs used by the directory actions.
 It is read from `--config <path>`, `JCD_CONFIG`, or the user config directory
 (`%AppData%\jcd\config.json` on Windows):
 
@@ -148,6 +172,21 @@ It is read from `--config <path>`, `JCD_CONFIG`, or the user config directory
   `size_desc`.
 - `mouse`: `true` enables wheel scrolling and click-to-select. Off by default
   so native terminal text selection keeps working.
+- `openers` (optional): replace the program behind an `F9` action. Each value
+  is the program and its arguments; `{path}` is replaced by the target. No
+  shell is involved, so paths with `&`, `%`, or `;` are safe:
+
+  ```json
+  {
+    "openers": {
+      "editor": ["notepad++.exe", "-multiInst", "{path}"],
+      "terminal": ["alacritty.exe"]
+    }
+  }
+  ```
+
+  Valid names are `explorer`, `terminal`, and `editor`. For `explorer` and
+  `terminal`, `{path}` is the folder; programs always start in that folder.
 
 A missing config file is fine; an invalid one is a usage error. Sizes are shown
 in IEC units (`B`, `KiB`, `MiB`, `GiB`, …).
@@ -179,14 +218,19 @@ history instead of overwriting it.
 | F2 | Cycle sort mode (Name/Date/Size × Asc/Desc) |
 | F3 | Enter search mode (typing selects the first match) |
 | F4 | Open Quick Access |
+| F5 | Refresh the listing |
+| F9 | Actions on the highlighted entry: **E**xplorer, **T**erminal, VS **C**ode, copy **P**ath, copy **N**ame |
 | Type a character | Enter search mode seeded with that character |
 | Enter (search) | Open the selected entry, then leave search |
 | Tab / Shift+Tab (search) | Next / previous match |
 | Esc (search) | Cancel search |
+| Ctrl+D | Toggle the current directory's favorite status |
 | Up / Down (Quick Access) | Move the selection |
+| Type (Quick Access) | Filter the list (same rules as `jcd <terms>`) |
 | Enter (Quick Access) | Jump to the directory and quit |
-| F (Quick Access) | Toggle the selected entry's favorite status |
-| Esc (Quick Access) | Close the popup |
+| F2 (Quick Access) | Toggle the selected entry's favorite status |
+| Del (Quick Access) | Forget the selected entry (favorites ask first) |
+| Esc (Quick Access) | Clear the filter, or close the popup |
 | Y (launch prompt) | Run the selected program |
 | N / Esc (launch prompt) | Do not run it |
 | Esc | Quit and change to the current directory |
@@ -209,7 +253,7 @@ go vet ./...
 ```
 cmd/jcd/            command entry point, argument handling, output protocol
 internal/cli/       start-directory resolution, terminal size, exit codes
-internal/config/    optional JSON configuration (theme, sort, mouse)
+internal/config/    optional JSON configuration (theme, sort, mouse, openers)
 internal/fsentry/   portable filesystem model and pure logic (scan, sort, search, size)
 internal/history/   tracked-directory store for Quick Access (favorites, recent, frequent)
 internal/platform/  OS-specific behaviour (attributes, drives, open-file)

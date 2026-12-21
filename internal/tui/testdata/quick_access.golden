@@ -15,10 +15,10 @@ d-------- 2021/01/02 15:04:05 src
     │   D:\temp                                                            │
     │   C:\repos\client-x                                                  │
     │   C:\users\jaime\documents\projects\doccompose\backend               │
-    │ [↑↓]=Move [Enter]=Go [F]=Favorite [Esc]=Close                        │
+    │ [Type]=Filter [F2]=Favorite [Del]=Forget [Enter]=Go [Esc]=Close      │
     ╰──────────────────────────────────────────────────────────────────────╯
 
 
 
 
-[↑↓]=Move [Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F1]=Help [ESC]=Quit
+[Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F9]=Actions [F1]=Help [ESC]=Quit

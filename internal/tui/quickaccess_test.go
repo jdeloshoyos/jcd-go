@@ -120,7 +120,7 @@ func TestQuickAccessToggleFavoriteRefreshesSections(t *testing.T) {
 
 	// Favoriting adds it to the Favorites section, removes it from the other
 	// sections, and keeps the cursor on it.
-	m = press(t, m, runeKey('f'))
+	m = press(t, m, key(tea.KeyF2))
 	favorites, recent, frequent := m.history.Sections()
 	if !containsPath(favorites, paths[1]) {
 		t.Error("beta was not added to favorites")
@@ -137,7 +137,7 @@ func TestQuickAccessToggleFavoriteRefreshesSections(t *testing.T) {
 
 	// Un-favoriting removes it from Favorites and restores it to the other
 	// sections where it qualifies.
-	m = press(t, m, runeKey('f'))
+	m = press(t, m, key(tea.KeyF2))
 	favorites, recent, frequent = m.history.Sections()
 	if containsPath(favorites, paths[1]) {
 		t.Error("beta is still a favorite after toggling off")

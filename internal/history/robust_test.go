@@ -393,3 +393,54 @@ func byPath(dirs []TrackedDirectory) map[string]TrackedDirectory {
 	}
 	return m
 }
+
+func TestSetFavoriteAddsUntrackedDirectory(t *testing.T) {
+	s := New("")
+	s.SetFavorite("/new", true)
+	if s.Len() != 1 || !s.IsFavorite("/new") {
+		t.Fatalf("after SetFavorite: %+v", s.dirs)
+	}
+	if s.dirs[0].VisitCount != 0 || s.dirs[0].LastVisitedUtc.IsZero() {
+		t.Errorf("new favorite = %+v, want no visits and a timestamp", s.dirs[0])
+	}
+
+	s.SetFavorite("/new", false)
+	if s.IsFavorite("/new") || s.Len() != 1 {
+		t.Errorf("unfavorite should keep the entry and clear the flag: %+v", s.dirs)
+	}
+
+	s.SetFavorite("/untracked", false)
+	if s.Len() != 1 {
+		t.Error("unfavoriting an untracked path added it")
+	}
+}
+
+func TestRemove(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tracked.json")
+	s := New(path)
+	s.Record("/a")
+	s.Record("/b")
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	if !s.Remove("/a") {
+		t.Fatal("Remove(/a) = false")
+	}
+	if s.Remove("/missing") {
+		t.Error("Remove(/missing) = true")
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	final := New(path)
+	_ = final.Load()
+	got := byPath(final.dirs)
+	if _, ok := got["/a"]; ok {
+		t.Error("removed entry is back after saving")
+	}
+	if _, ok := got["/b"]; !ok {
+		t.Error("unrelated entry was lost")
+	}
+}

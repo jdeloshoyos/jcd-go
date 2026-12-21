@@ -18,6 +18,30 @@ type Config struct {
 	Theme string `json:"theme"`
 	Sort  string `json:"sort"`
 	Mouse bool   `json:"mouse"`
+	// Openers replaces the programs used by the directory actions (F9). Each
+	// value is a program followed by its arguments; "{path}" in an argument is
+	// replaced by the target. No shell is involved.
+	Openers map[string][]string `json:"openers"`
+}
+
+// OpenerNames are the actions whose program can be configured.
+var OpenerNames = []string{"explorer", "terminal", "editor"}
+
+// ValidateOpeners reports the first invalid "openers" entry.
+func (c Config) ValidateOpeners() error {
+	for name, argv := range c.Openers {
+		known := false
+		for _, n := range OpenerNames {
+			known = known || n == name
+		}
+		if !known {
+			return fmt.Errorf("unknown opener %q (expected one of %s)", name, strings.Join(OpenerNames, ", "))
+		}
+		if len(argv) == 0 || strings.TrimSpace(argv[0]) == "" {
+			return fmt.Errorf("opener %q needs a program name as its first element", name)
+		}
+	}
+	return nil
 }
 
 // Default returns the built-in configuration.

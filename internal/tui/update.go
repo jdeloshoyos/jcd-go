@@ -37,6 +37,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateQuickAccess(msg)
 		case StateConfirmRun:
 			return m.updateConfirmRun(msg)
+		case StateActions:
+			return m.updateActions(msg)
 		default:
 			return m.updateBrowsing(msg)
 		}
@@ -138,6 +140,12 @@ func (m Model) updateBrowsing(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.startSearch()
 	case "f4":
 		m.openQuickAccess()
+	case "ctrl+d":
+		m.toggleCurrentFavorite()
+	case "f5":
+		m.refresh()
+	case "f9":
+		m.openActions()
 	default:
 		// Typing a visible, printable character starts a search seeded with it.
 		if seed := searchSeed(msg); seed != "" {
@@ -191,6 +199,10 @@ func (m Model) updateDriveSelect(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openSelected()
 	case "f1", "?":
 		m.startHelp(StateDriveSelect)
+	case "f5":
+		m.refresh()
+	case "f9":
+		m.openActions()
 	}
 	return m, nil
 }

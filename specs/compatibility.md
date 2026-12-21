@@ -101,6 +101,17 @@ without reporting a directory, so the shell stays where it was; Esc still
 quits and reports the current directory. Symbolic links and NTFS junctions to
 directories are navigable like directories.
 
+### 3.9.1 Quick Access keys
+Quick Access now filters as you type, so the favorite toggle moved from `F` to
+`F2` (1.4.0). `Del` forgets an entry, and `Ctrl+D` bookmarks the directory
+being browsed.
+
+### 3.9.2 Directory actions and refresh
+`F9` opens an action menu for the highlighted entry (Explorer, terminal, VS
+Code, copy path, copy name), and `F5` refreshes the listing (1.4.0). The legacy
+app had neither. To make room, the browsing footer no longer lists the arrow
+keys.
+
 ### 3.10 Opening files safely
 Like the legacy app, the port opens files with `ShellExecute`. Earlier Go
 releases (1.0–1.3) used `cmd /c start`, which let `cmd.exe` interpret
@@ -114,7 +125,7 @@ does not), which the legacy app did not do.
 - [x] Case- and diacritic-insensitive substring search, nth match
 - [x] Nine-character attribute mask in legacy order
 - [x] IEC size formatting (deliberate delta)
-- [x] Optional configuration (theme, sort, mouse)
+- [x] Optional configuration (theme, sort, mouse, openers)
 - [x] Default and monochrome themes
 - [x] Optional mouse wheel and click selection
 - [x] Browsing and navigation keys in the TUI

@@ -19,12 +19,15 @@ The TUI is a small state machine:
 | `drive-select`| Windows drive-selection screen. |
 | `quick-access`| Quick Access popup for tracked directories. |
 | `confirm-run` | Confirmation prompt before launching an executable file. |
+| `actions`     | Action menu for the highlighted entry (F9). |
 
 Esc in `searching` returns to `browsing`; Esc in `browsing` quits. F1 toggles
 `help`. Backspace at a drive root switches to `drive-select`. F4 opens
 `quick-access` from `browsing`; Esc there closes it and returns to `browsing`.
 Enter on an executable file switches to `confirm-run`; answering returns to
-`browsing`. Ctrl+C cancels the session from **every** state (see §7.1).
+`browsing`. F9 opens `actions` from `browsing` or `drive-select`; choosing an
+action or pressing Esc returns to the state it came from. Ctrl+C cancels the
+session from **every** state (see §7.1).
 
 ## 2. Key bindings
 
@@ -43,6 +46,9 @@ Enter on an executable file switches to `confirm-run`; answering returns to
 | Any visible character | Enter search mode with that character as the query. |
 | `Esc`        | Quit and report the current directory. |
 | `Ctrl+C`     | Cancel: quit without reporting a directory. |
+| `Ctrl+D`     | Toggle the current directory's favorite status (adding it to the history if needed). |
+| `F5`         | Refresh the listing, keeping the selection on the same name when it still exists. |
+| `F9`         | Open the action menu for the highlighted entry (§2.7). |
 
 Keys already bound to an action keep it: only visible, printable, non-space
 characters that are not otherwise mapped start a search (so `?` still toggles
@@ -79,6 +85,8 @@ character, which seeds the query.
 | `↑`/`↓`| Move selection. |
 | `Enter`| Navigate to the selected drive root. |
 | `F1` / `?` | Toggle help; closing it returns here. |
+| `F5`   | Re-enumerate the drives. |
+| `F9`   | Open the action menu for the selected drive (§2.7). |
 | `Esc`  | Quit and report the last browsed directory. |
 
 When the drive list opens, the drive that was just left is selected.
@@ -87,13 +95,25 @@ When the drive list opens, the drive that was just left is selected.
 
 | Key          | Action |
 | ------------ | ------ |
-| `F4`         | Open Quick Access from browsing. |
+| `F4`         | Open Quick Access from browsing; in the popup, close it. |
 | `↑` / `↓`    | Move the selection between directory entries (section headers are skipped). |
 | `PgUp`/`PgDn`| Move one page of entries. |
 | `Home`/`End` | First / last entry. |
 | `Enter`      | Jump to the selected directory and quit, so the wrapper changes the shell's directory. |
-| `F`          | Toggle the selected entry's favorite status. |
-| `Esc`        | Close the popup without navigating. |
+| Any visible character | Add it to the filter (see below). A space separates terms once the filter has a term. |
+| `Backspace`  | Delete the last character of the filter. |
+| `F2`         | Toggle the selected entry's favorite status. |
+| `Del`        | Forget the selected entry (remove it from the history). A favorite asks first: `Forget this favorite? [Y]=Forget [N]/[Esc]=Keep`; while asking, only `Y`, `N`, `Esc`, and `Ctrl+C` act. |
+| `Esc`        | Clear the filter if there is one; otherwise close the popup without navigating. |
+
+**Filtering.** Typing narrows the popup with the directory-jump rules of §13:
+terms are matched case- and diacritic-insensitively, in order, with the last
+term in the last path component. While a filter is active the popup shows a
+single section, `🔎 Matches`, holding **every** tracked directory that matches
+(not only the ones shown in Recent and Frequent), ranked exactly like
+`jcd <terms>`, with the best match selected. Directories known to be gone are
+hidden as usual. `jcd -i <terms>` opens the popup with this filter already
+applied.
 
 ### 2.6 Launch confirmation
 
@@ -120,6 +140,56 @@ A file counts as executable when:
 - **Unix:** it is a regular file with any execute permission bit set.
 
 The same rule applies when Enter is pressed in search mode.
+
+### 2.7 Directory actions
+
+`F9` acts on the **highlighted entry**, or on the current directory when the
+listing is empty. The footer becomes
+`Actions: <name>` with the keys `[E]=Explorer [T]=Terminal [C]=Code [P]=Path
+[N]=Name [Esc]` (`[C]=Editor` when an editor opener is configured); the name is
+truncated first when space is short. The listing stays visible and the
+selection does not move.
+
+| Key | Action |
+| --- | ------ |
+| `E` | Show the target in the file manager (File Explorer on Windows). |
+| `T` | Open a terminal window in the target. |
+| `C` | Open the target in Visual Studio Code (or the configured editor). |
+| `P` | Copy the target's full path to the clipboard. |
+| `N` | Copy the target's name to the clipboard. |
+| `Esc` / `F9` | Close the menu. |
+| `Ctrl+C` | Cancel the session. |
+| Any other key | Ignored; the menu stays. |
+
+- For a **file**, `E` and `T` use the folder that contains it; `C`, `P`, and
+  `N` use the file itself. Every program starts with that folder as its
+  working directory.
+- Choosing an action closes the menu and keeps jcd running. The status line
+  reports the result (for example `opened in Explorer: docs`, `copied path:
+  C:\work\docs`) or the error (`opened a terminal in: no suitable program
+  found`).
+- Programs are started detached, in their own window (a new console on
+  Windows), and never through a command interpreter: the path reaches the
+  program as a single argument or as the working directory, so characters such
+  as `&`, `%`, `^`, and `;` are never interpreted.
+- Default programs:
+  - **Windows:** `E` uses the Shell's default action on the folder; `T` starts
+    Windows Terminal (`wt.exe -d .` in the folder; the path is not passed as an
+    argument, because Windows Terminal splits its arguments at `;`), or
+    PowerShell (`pwsh.exe`, then `powershell.exe`) when Windows Terminal is not
+    installed; `C` starts `Code.exe` directly — located next to the
+    `bin\code.cmd` found on `PATH`, or in the default per-user or machine-wide
+    install folder — and never runs the `code.cmd` script. Programs are looked
+    up on `PATH`, never in the current directory.
+  - **macOS:** `open`, `open -a Terminal`, and `code`.
+  - **Linux:** `xdg-open`; `$TERMINAL`, `x-terminal-emulator`,
+    `gnome-terminal`, `konsole`, or `xterm`; and `code`.
+- The clipboard is set through the Windows clipboard API (Unicode text), or
+  `pbcopy`, `wl-copy`, `xclip`, or `xsel`. When none is available, jcd asks the
+  terminal to set its clipboard (OSC 52) and the status says `(via the
+  terminal)`.
+- Each of `E`, `T`, and `C` can be replaced in the configuration (§10,
+  `openers`).
 
 ## 3. Search semantics
 
@@ -170,10 +240,22 @@ Rules that apply to every mode:
 [F1]=Show help [ESC]=Quit                 Search: <pattern>  <- row H
 ```
 
+- The browsing footer lists
+  `[Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F9]=Actions [F1]=Help [ESC]=Quit`
+  (the arrow keys are not listed, to leave room for `F9`); the drive list shows
+  `[↑↓]=Select [Enter]=Open [F9]=Actions [F1]=Help [ESC]=Quit`. A status
+  message replaces the hints until the next key press.
 - When the path is wider than the terminal, it is abbreviated as
   `<leading>[...]<trailing>`.
+- When the current directory is a favorite, the path is prefixed with `★ `;
+  the marker stays visible when the path is abbreviated.
 - Entry row format:
   `<9-char attr mask> <YYYY/MM/DD HH:MM:SS> <name>[ (<size>)]`.
+- Control characters in names and paths (C0, DEL, and C1, including the ESC
+  that starts terminal escape sequences) are displayed as `?`, so a file name
+  can never move the cursor, recolor the screen, or send commands to the
+  terminal. This applies to the listing, the header, Quick Access, and the
+  launch prompt. Only Unix filesystems allow such names.
 - Drives show `<letter>:` followed by a drive-type label.
 - Symbolic links and NTFS junctions or mount points that point to a directory
   are listed as directories: they sort and count with directories, Enter opens
@@ -216,9 +298,14 @@ omitted.
 - Each section header is a single line: `- ` followed by the section title and
   a dashed rule that fills the remaining width (for example
   `- ★ Favorites ------------------`); the cursor skips it.
-- The popup footer shows `[↑↓]=Move [Enter]=Go [F]=Favorite [Esc]=Close`.
+- The popup footer shows
+  `[Type]=Filter [F2]=Favorite [Del]=Forget [Enter]=Go [Esc]=Close`; while
+  filtering it shows
+  `[Bksp]=Edit [F2]=Favorite [Del]=Forget [Enter]=Go [Esc]=Clear`, and the title
+  line shows `Filter: <query>_` on the right.
 - When no tracked directory is available, the popup shows
-  `No tracked directories yet.`
+  `No tracked directories yet.`; when a filter matches nothing, it shows
+  `No tracked directory matches "<query>".`
 
 Paths wider than the popup are **middle-truncated at segment boundaries**: the
 beginning (volume/root and as many leading segments as fit) and the end
@@ -259,6 +346,10 @@ JCD Terminal Directory Navigator v<version>
 
 and exits with status `0`. Nothing else is written to stdout.
 
+**Unreportable paths.** The protocol is line-based, so a target path that
+contains a line break (possible only on Unix) cannot be reported. The app
+writes an error to stderr, records nothing, and exits `1` instead.
+
 **Cancellation.** Ctrl+C (from any state) quits without reporting a directory:
 the app writes **nothing** to stdout, records no visit, and exits with status
 `0`. The wrapper therefore leaves the shell's location unchanged. An interrupt
@@ -278,6 +369,7 @@ Errors are written to stderr and the process exits non-zero:
 | `1`       | Runtime error (e.g. cannot read directory). |
 | `2`       | Usage error (e.g. invalid argument). |
 | `3`       | Terminal too small. |
+| `4`       | Directory jump: no usable tracked directory matches (see §13). |
 
 ### 7.3 Shell wrapper
 
@@ -291,12 +383,18 @@ $binary = if ($env:JCD_BIN) { $env:JCD_BIN } else { 'jcd_bin' }
 $global:LASTEXITCODE = 0
 
 # jcd writes UTF-8; force UTF-8 decoding for the native command and restore it.
-$oldOutputEncoding = [Console]::OutputEncoding
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+# Hosts without a console (such as the ISE) cannot change it; the call still runs.
+$oldOutputEncoding = $null
 try {
+    try {
+        $oldOutputEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    } catch { $oldOutputEncoding = $null }
     $result = & $binary @args
 } finally {
-    [Console]::OutputEncoding = $oldOutputEncoding
+    if ($null -ne $oldOutputEncoding) {
+        try { [Console]::OutputEncoding = $oldOutputEncoding } catch { }
+    }
 }
 
 if ($LASTEXITCODE -ne 0) { return }
@@ -310,7 +408,8 @@ if ($raw[0] -eq 'Information') {
     return
 }
 
-$lines = $raw | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+# @() keeps a single line an array, so $lines[-1] is the line, not its last char.
+$lines = @($raw | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 if ($lines.Count -eq 0) { return }
 
 if ($lines.Count -ge 2) { Write-Host $lines[0] }   # banner
@@ -365,11 +464,22 @@ directly shows the marker, which keeps the protocol human-readable.
    root.
 4. Trim trailing separators.
 5. Verify the result is an existing directory; otherwise exit `2`.
-6. If the app started on `drive-select` and the user quits without choosing a
+6. On Windows, spell the directory as it is stored on disk: the drive letter
+   is upper-cased, every existing component takes its on-disk case, and 8.3
+   short names (`PROGRA~1`) are expanded. Links and junctions are not
+   resolved; components that cannot be looked up keep the given spelling. So
+   `jcd c:\users\me` shows, records, and reports `C:\Users\Me`.
+7. If the app started on `drive-select` and the user quits without choosing a
    drive, report the last browsed directory.
-7. A leading `--` ends option parsing, so a directory whose name begins with
+8. A leading `--` ends option parsing, so a directory whose name begins with
    `-` can be passed as `jcd -- -dirname`.
-8. Unknown options are usage errors (exit code `2`).
+9. Unknown options are usage errors (exit code `2`).
+10. A single argument that does **not** name an existing directory is tried as
+    a directory jump (§13) when it is a plain name. An argument that looks like
+    a path — it contains `\` or `/`, starts with a drive (`C:`), or is `.` or
+    `..` — is never a jump: if it names no directory, it is a usage error
+    (exit `2`) as before. Several arguments, or `-j`, `--list`, or `-i`, always
+    mean a jump.
 
 ## 9. Terminal requirements
 
@@ -392,8 +502,25 @@ A missing file is not an error. Recognised fields:
 | `theme` | `default`, `mono` | `default` |
 | `sort`  | `name_asc`, `name_desc`, `date_asc`, `date_desc`, `size_asc`, `size_desc` | `name_asc` |
 | `mouse` | boolean | `false` |
+| `openers` | object mapping `explorer`, `terminal`, `editor` to an array of strings | none |
 
-An invalid file, theme, or sort value is a usage error (exit code `2`).
+An invalid file, theme, sort value, or opener is a usage error (exit code `2`).
+
+`openers` replaces the program behind a directory action (§2.7). Each value is
+the program followed by its arguments; every `{path}` in an argument is
+replaced by the target (the folder for `explorer` and `terminal`, the entry for
+`editor`). The program is looked up on `PATH` and started in the target's
+folder, without a shell. An unknown opener name, an empty array, or an empty
+program name is invalid. For example:
+
+```json
+{
+  "openers": {
+    "editor": ["notepad++.exe", "-multiInst", "{path}"],
+    "terminal": ["alacritty.exe"]
+  }
+}
+```
 
 When `mouse` is enabled, the mouse wheel moves the selection (and scrolls the
 help screen) and left-clicking an entry selects it. Mouse support is off by
@@ -417,8 +544,10 @@ are derived from this one list.
 - A visit is recorded whenever the app exits normally with a reported
   directory (Esc, or Enter in Quick Access), just before the banner and path
   are written to stdout. A cancelled session (Ctrl+C) records nothing.
-- If the directory is already tracked, its visit count is incremented and its
-  last-visited time is updated; otherwise a new entry is created with a visit
+- If the directory is already tracked, its visit count is incremented, its
+  last-visited time is updated, and its stored spelling is replaced by the
+  latest one (so older `c:\users\...` variants converge on the canonical
+  spelling); otherwise a new entry is created with a visit
   count of `1`.
 - At most 100 directories are kept. When the collection exceeds the limit, the
   lowest-ranked entries are removed, favoring favorites, then frequently used
@@ -455,7 +584,89 @@ are derived from this one list.
   `<UserConfigDir>/jcd/tracked.json` (`%AppData%\jcd\tracked.json` on Windows)
   as `{"directories": [...]}`. Each entry records `path`, `visit_count`,
   `last_visited_utc`, and `favorite`.
+- `Ctrl+D` while browsing marks the current directory as a favorite (adding it
+  with no visits if it is not tracked yet) or unmarks it, saves immediately,
+  and reports `★ added to favorites` or `removed from favorites`. `F2` in Quick
+  Access toggles the selected entry and `Del` forgets it; both save
+  immediately.
 - The Favorites section lists every favorite, ordered by recency. Recent lists
   the 10 most recently visited non-favorites. Frequent lists the 10 most visited
   non-favorites, newest first on ties. Favorites are excluded from Recent and
   Frequent, so every directory appears in only one section.
+
+## 13. Directory jump
+
+`jcd <terms...>` changes straight to the best matching tracked directory (the
+Quick Access collection of §12) without starting the interface.
+
+### 13.1 When an argument is a jump
+
+| Command | Meaning |
+| ------- | ------- |
+| `jcd <name>` where `<name>` is an existing directory (relative or absolute) | Open the interface there (unchanged behaviour). |
+| `jcd <name>` where `<name>` is a plain name and no such directory exists | Jump with the term `<name>`. |
+| `jcd <path>` that looks like a path (`\`, `/`, `C:`, `.`, `..`) and does not exist | Usage error, exit `2`. |
+| `jcd <term> <term>...` | Jump with all terms. |
+| `jcd -j <terms...>` / `--jump` | Jump even when a directory named like the term exists. |
+| `jcd --list <terms...>` | List the ranked matches instead of jumping. |
+| `jcd -i <terms...>` / `--interactive` | Open Quick Access filtered by the terms (§2.5). |
+
+`-j`, `--list`, and `-i` without any term are usage errors (exit `2`). An
+argument may contain several space-separated terms (`jcd "doc back"`).
+
+### 13.2 Matching
+
+Terms and paths are folded exactly like the listing search: case and accents
+are ignored. A tracked directory matches when:
+
+1. every term occurs in its path, **in the order given**, each occurrence after
+   the previous one; and
+2. the **last term occurs in the last path component** (the leaf).
+
+So `jcd back` matches `C:\work\doccompose\backend`, `jcd doc back` narrows it,
+`jcd back doc` does not match it, and `jcd projects` does not match
+`C:\projects\deep\other`. A bare drive root has no leaf and never matches.
+
+### 13.3 Ranking
+
+Matches are ordered by, in turn:
+
+1. how the last term fits the leaf: **exact** name, then **prefix**, then
+   **substring**;
+2. favorites before non-favorites;
+3. **frecency**: the visit count weighted by the time since the last visit —
+   ×4 within the last hour, ×2 within the last day, ×0.5 within the last week,
+   ×0.25 otherwise;
+4. the path, alphabetically, so the order is deterministic.
+
+### 13.4 Result
+
+- The first match that is usable is the target. A match is skipped when it is
+  the current directory, or when its existence check (§12, bounded to 2 s)
+  does not report it as present (gone or unavailable), because the shell could
+  not enter it.
+- A jump ends exactly like a normal exit: the banner and the path are written
+  to stdout, the visit is recorded (after the usual pruning), and the exit
+  status is `0`. The wrapper changes directory as usual.
+- No interface is started, so the terminal-size requirement does not apply.
+- When nothing usable matches, nothing is written to stdout, nothing is
+  recorded, and the exit status is `4`. stderr explains why:
+  - `jcd: no tracked directory matches "<terms>"`;
+  - for a single plain name: `jcd: "<name>" is not a directory here, and no
+    tracked directory matches it`;
+  - when only skipped matches exist: `jcd: no reachable tracked directory
+    matches "<terms>" (...; see jcd --list <terms>)`.
+
+### 13.5 Listing candidates
+
+`jcd --list <terms...>` writes the `Information` mode-selector line (§7.4)
+followed by one line per match, best first, and records nothing:
+
+```
+★ C:\fav\jcd  (3 visits, last 2026-12-20)
+  C:\work\jcd  (10 visits, last 2026-12-21; current directory)
+```
+
+`★` marks favorites. A note says when a match would be skipped (`current
+directory`, `missing`, or `unavailable`). The wrapper relays the list verbatim.
+With no match, nothing is written to stdout and the exit status is `4`.

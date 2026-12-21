@@ -42,6 +42,8 @@ const (
 	StateQuickAccess
 	// StateConfirmRun asks for confirmation before launching an executable.
 	StateConfirmRun
+	// StateActions offers actions on the highlighted entry (F9).
+	StateActions
 )
 
 // Options configures a new model.
@@ -50,6 +52,12 @@ type Options struct {
 	Sort    fsentry.SortMode
 	Mouse   bool
 	History *history.Store // Quick Access data; nil uses a disabled store
+	// QuickAccessQuery, when not empty, opens Quick Access at start filtered
+	// by it (jcd -i <terms>).
+	QuickAccessQuery string
+	// Openers overrides the programs of the directory actions; see
+	// config.Config.Openers.
+	Openers map[string][]string
 }
 
 // DefaultOptions returns the default model options.
@@ -75,6 +83,10 @@ type Model struct {
 	quickCursor int
 	quickOffset int
 	quickReturn State
+	// quickQuery filters Quick Access; empty shows the three sections.
+	quickQuery string
+	// quickRemove is the favorite awaiting confirmation before it is forgotten.
+	quickRemove string
 
 	width  int
 	height int
@@ -86,6 +98,12 @@ type Model struct {
 
 	// confirmPath is the executable awaiting confirmation in StateConfirmRun.
 	confirmPath string
+
+	// actions runs the directory actions; target is what they apply to while
+	// StateActions is active, and actionsReturn the state to go back to.
+	actions       actionSet
+	target        actionTarget
+	actionsReturn State
 
 	theme Theme
 	mouse bool
@@ -125,12 +143,16 @@ func NewWithOptions(dir string, opts Options) (Model, error) {
 		probePath:    history.StatProbe,
 		openFile:     platform.OpenFile,
 		isExecutable: platform.IsExecutable,
+		actions:      newActionSet(opts.Openers),
 	}
 	if m.history == nil {
 		m.history = history.New("")
 	}
 	if err := m.loadDir(dir); err != nil {
 		return Model{}, err
+	}
+	if opts.QuickAccessQuery != "" {
+		m.openQuickAccessWith(opts.QuickAccessQuery)
 	}
 	return m, nil
 }

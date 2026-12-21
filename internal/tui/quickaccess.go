@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jcd-go/internal/history"
+	"jcd-go/internal/jump"
 )
 
 // quickRow is one line in the Quick Access list. Section rows (the combined
@@ -32,10 +34,17 @@ const quickProbeTimeout = 750 * time.Millisecond
 
 // openQuickAccess builds the list from the tracked directories and shows it.
 func (m *Model) openQuickAccess() {
+	m.openQuickAccessWith("")
+}
+
+// openQuickAccessWith opens the popup filtered by query ("" for no filter).
+func (m *Model) openQuickAccessWith(query string) {
 	if m.history == nil {
 		m.history = history.New("")
 	}
 	m.quickReturn = m.state
+	m.quickQuery = query
+	m.quickRemove = ""
 	m.buildQuickRows()
 	m.quickCursor = -1
 	m.quickOffset = 0
@@ -47,23 +56,60 @@ func (m *Model) openQuickAccess() {
 // closeQuickAccess returns to the state that opened the popup.
 func (m *Model) closeQuickAccess() {
 	m.state = m.quickReturn
+	m.quickQuery = ""
+	m.quickRemove = ""
 	m.status = ""
+}
+
+// setQuickQuery changes the filter and selects the best match.
+func (m *Model) setQuickQuery(query string) {
+	m.quickQuery = query
+	m.buildQuickRows()
+	m.quickOffset = 0
+	m.setQuickCursor(0)
+}
+
+// quickTerms returns the folded filter terms, or nil when not filtering.
+func (m Model) quickTerms() []string {
+	return jump.Terms([]string{m.quickQuery})
 }
 
 // buildQuickRows flattens the favorites, recent, and frequent sections into a
 // single navigable list, skipping directories that are known to be gone.
 // Directories whose existence cannot be determined (for example on an offline
 // share) are still shown.
+//
+// With a filter, the popup shows a single "Matches" section instead: every
+// tracked directory that matches, ranked exactly as `jcd <terms>` ranks them.
 func (m *Model) buildQuickRows() {
 	m.quickRows = m.quickRows[:0]
-	favorites, recent, frequent := m.history.Sections()
+
+	var groups [][]history.TrackedDirectory
+	var titles []string
+	if terms := m.quickTerms(); len(terms) > 0 {
+		matches := jump.Find(m.history.All(), terms, time.Now().UTC())
+		dirs := make([]history.TrackedDirectory, len(matches))
+		for i, mt := range matches {
+			dirs[i] = mt.TrackedDirectory
+		}
+		groups = append(groups, dirs)
+		titles = append(titles, "🔎 Matches")
+	} else {
+		favorites, recent, frequent := m.history.Sections()
+		groups = append(groups, favorites, recent, frequent)
+		titles = append(titles, "★ Favorites", "🕒 Recent", "🔥 Frequent")
+	}
 
 	var states map[string]history.PathState
 	if m.probePath != nil {
+		seen := map[string]bool{}
 		var paths []string
-		for _, group := range [][]history.TrackedDirectory{favorites, recent, frequent} {
+		for _, group := range groups {
 			for _, d := range group {
-				paths = append(paths, d.Path)
+				if !seen[d.Path] {
+					seen[d.Path] = true
+					paths = append(paths, d.Path)
+				}
 			}
 		}
 		states = history.ProbeAll(paths, m.probePath, quickProbeTimeout)
@@ -86,9 +132,9 @@ func (m *Model) buildQuickRows() {
 		}
 	}
 
-	add("★ Favorites", favorites)
-	add("🕒 Recent", recent)
-	add("🔥 Frequent", frequent)
+	for i, group := range groups {
+		add(titles[i], group)
+	}
 }
 
 // nextEntry returns the first non-section row at or beyond i in direction dir,
@@ -214,6 +260,61 @@ func (m *Model) toggleQuickFavorite() {
 	m.focusQuickPath(row.path)
 }
 
+// forgetSelected removes the selected entry from the history. Favorites ask
+// for confirmation first (see quickRemove).
+func (m *Model) forgetSelected() {
+	if m.quickCursor < 0 || m.quickCursor >= len(m.quickRows) {
+		return
+	}
+	row := m.quickRows[m.quickCursor]
+	if row.section {
+		return
+	}
+	if row.favorite {
+		m.quickRemove = row.path
+		return
+	}
+	m.forget(row.path)
+}
+
+// forget removes path, saves, and keeps the selection near where it was.
+func (m *Model) forget(path string) {
+	at := m.quickCursor
+	m.quickRemove = ""
+	m.history.Remove(path)
+	_ = m.history.Save()
+	m.buildQuickRows()
+	m.setQuickCursor(at)
+}
+
+// quickText returns the text a key adds to the filter, or "". Spaces separate
+// terms, so they count only after the first term.
+func quickText(msg tea.KeyPressMsg, query string) string {
+	if msg.Text == " " && query != "" {
+		return " "
+	}
+	return searchSeed(msg)
+}
+
+// toggleCurrentFavorite bookmarks (or un-bookmarks) the directory being
+// browsed, adding it to the history if needed.
+func (m *Model) toggleCurrentFavorite() {
+	if m.history == nil {
+		return
+	}
+	on := !m.history.IsFavorite(m.dir)
+	m.history.SetFavorite(m.dir, on)
+	if err := m.history.Save(); err != nil {
+		m.status = "favorites: " + err.Error()
+		return
+	}
+	if on {
+		m.status = "★ added to favorites"
+	} else {
+		m.status = "removed from favorites"
+	}
+}
+
 // focusQuickPath selects the first row showing path, or keeps the current
 // selection when the path is gone.
 func (m *Model) focusQuickPath(path string) {
@@ -228,12 +329,30 @@ func (m *Model) focusQuickPath(path string) {
 }
 
 func (m Model) updateQuickAccess(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.quickRemove != "" {
+		switch msg.String() {
+		case "ctrl+c":
+			return m.cancel()
+		case "y", "Y":
+			m.forget(m.quickRemove)
+		case "n", "N", "esc":
+			m.quickRemove = ""
+		}
+		return m, nil
+	}
+
 	switch msg.String() {
 	case "ctrl+c":
 		return m.cancel()
-	case "esc", "f4":
+	case "esc":
+		// Esc clears an active filter first, then closes the popup.
+		if m.quickQuery != "" {
+			m.setQuickQuery("")
+		} else {
+			m.closeQuickAccess()
+		}
+	case "f4":
 		m.closeQuickAccess()
-		return m, nil
 	case "up":
 		m.moveQuick(-1)
 	case "down":
@@ -254,8 +373,18 @@ func (m Model) updateQuickAccess(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 		}
-	case "f", "F":
+	case "f2":
 		m.toggleQuickFavorite()
+	case "delete":
+		m.forgetSelected()
+	case "backspace":
+		if r := []rune(m.quickQuery); len(r) > 0 {
+			m.setQuickQuery(string(r[:len(r)-1]))
+		}
+	default:
+		if text := quickText(msg, m.quickQuery); text != "" {
+			m.setQuickQuery(m.quickQuery + text)
+		}
 	}
 	return m, nil
 }
@@ -285,10 +414,18 @@ func (m Model) renderQuickAccess() string {
 	rows := m.quickVisibleRows()
 
 	lines := make([]string, 0, rows+2)
-	lines = append(lines, m.theme.HeaderPath.Render(padRight(truncate("Quick Access", innerWidth, "…"), innerWidth)))
+	title := "Quick Access"
+	if m.quickQuery != "" {
+		filter := "Filter: " + displaySafe(m.quickQuery) + "_"
+		title = twoColumn(title, truncate(filter, max(1, innerWidth-len(title)-1), "…"), innerWidth)
+	}
+	lines = append(lines, m.theme.HeaderPath.Render(padRight(truncate(title, innerWidth, "…"), innerWidth)))
 
 	if len(m.quickRows) == 0 {
 		msg := "No tracked directories yet."
+		if m.quickQuery != "" {
+			msg = fmt.Sprintf("No tracked directory matches %q.", displaySafe(m.quickQuery))
+		}
 		lines = append(lines, m.theme.Meta.Render(padRight(truncate(msg, innerWidth, "…"), innerWidth)))
 	} else {
 		end := m.quickOffset + rows
@@ -300,8 +437,17 @@ func (m Model) renderQuickAccess() string {
 		}
 	}
 
-	footer := "[↑↓]=Move [Enter]=Go [F]=Favorite [Esc]=Close"
-	lines = append(lines, m.theme.Footer.Render(padRight(truncate(footer, innerWidth, "…"), innerWidth)))
+	switch {
+	case m.quickRemove != "":
+		prompt := "Forget this favorite? [Y]=Forget [N]/[Esc]=Keep"
+		lines = append(lines, m.theme.Status.Render(padRight(truncate(prompt, innerWidth, "…"), innerWidth)))
+	case m.quickQuery != "":
+		footer := "[Bksp]=Edit [F2]=Favorite [Del]=Forget [Enter]=Go [Esc]=Clear"
+		lines = append(lines, m.theme.Footer.Render(padRight(truncate(footer, innerWidth, "…"), innerWidth)))
+	default:
+		footer := "[Type]=Filter [F2]=Favorite [Del]=Forget [Enter]=Go [Esc]=Close"
+		lines = append(lines, m.theme.Footer.Render(padRight(truncate(footer, innerWidth, "…"), innerWidth)))
+	}
 
 	content := strings.Join(lines, "\n")
 	box := m.theme.HelpBox.Render(content)
@@ -337,7 +483,7 @@ func (m Model) renderQuickRow(row quickRow, selected bool, width int) string {
 	if avail < 1 {
 		avail = 1
 	}
-	path := truncateMiddlePath(row.path, avail)
+	path := truncateMiddlePath(displaySafe(row.path), avail)
 	text := prefix + path
 
 	if selected {

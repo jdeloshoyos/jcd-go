@@ -258,3 +258,35 @@ func paths(dirs []TrackedDirectory) []string {
 	}
 	return out
 }
+
+func TestRecordAdoptsLatestSpellingOnWindows(t *testing.T) {
+	if filepath.Separator != '\\' {
+		t.Skip("case-insensitive paths are a Windows behaviour")
+	}
+	path := filepath.Join(t.TempDir(), "tracked.json")
+	s := New(path)
+	s.Record(`c:\projects\jcd`)
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again := New(path)
+	if err := again.Load(); err != nil {
+		t.Fatal(err)
+	}
+	again.Record(`C:\Projects\JCD`)
+	if err := again.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	final := New(path)
+	if err := final.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if final.Len() != 1 {
+		t.Fatalf("Len() = %d, want 1", final.Len())
+	}
+	if d := final.dirs[0]; d.Path != `C:\Projects\JCD` || d.VisitCount != 2 {
+		t.Errorf("entry = %+v, want the canonical spelling with 2 visits", d)
+	}
+}

@@ -1,6 +1,7 @@
 package fsentry
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -171,5 +172,32 @@ func TestHighlightRangeIgnoresAccents(t *testing.T) {
 					tt.s, tt.query, start, end, tt.start, tt.end)
 			}
 		})
+	}
+}
+
+func TestScanDirCachesFoldedNames(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "Imágenes.TXT"), []byte("x"))
+
+	listing, err := ScanDir(dir, nil, SortNameAsc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := listing.Entries[0]
+	if e.folded != "imagenes.txt" {
+		t.Errorf("cached folded name = %q, want %q", e.folded, "imagenes.txt")
+	}
+	if got := Matches(listing.Entries, "IMAGE"); len(got) != 1 {
+		t.Errorf("Matches on scanned entries = %v, want one match", got)
+	}
+}
+
+func TestFoldedNameWithoutCache(t *testing.T) {
+	e := Entry{Name: "Ïma"}
+	if got := e.FoldedName(); got != "ima" {
+		t.Errorf("FoldedName() = %q, want %q", got, "ima")
+	}
+	if got := Fold("CAFÉ"); got != "cafe" {
+		t.Errorf("Fold(CAFÉ) = %q, want %q", got, "cafe")
 	}
 }

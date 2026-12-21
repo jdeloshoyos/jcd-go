@@ -58,6 +58,7 @@ func ScanDir(dir string, attr AttrFunc, mode SortMode) (*Listing, error) {
 			Kind:    kindOf(info),
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
+			folded:  fold(de.Name()),
 		}
 		if attr != nil {
 			entry.Attrs = attr(entry.Path, info)
