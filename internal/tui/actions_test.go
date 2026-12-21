@@ -15,97 +15,72 @@ import (
 )
 
 // actionCall records one launcher invocation.
-type actionCall struct{ action, target, dir string }
+type actionCall struct{ action, target string }
 
 // stubActions replaces every launcher with a recorder.
 func stubActions(m *Model) *[]actionCall {
 	var calls []actionCall
-	rec := func(name string) func(target, dir string) error {
-		return func(target, dir string) error {
-			calls = append(calls, actionCall{name, target, dir})
+	rec := func(name string) func(string) error {
+		return func(target string) error {
+			calls = append(calls, actionCall{name, target})
 			return nil
 		}
 	}
 	m.actions = actionSet{
-		explorer: rec("explorer"),
-		terminal: rec("terminal"),
-		editor:   rec("editor"),
-		copyText: func(s string) error {
-			calls = append(calls, actionCall{"copy", s, ""})
-			return nil
-		},
-		editorLabel: "Code",
+		explorer:    rec("explorer"),
+		terminal:    rec("terminal"),
+		editor:      rec("editor"),
+		copyText:    rec("copy"),
+		editorLabel: "VS Code",
 	}
 	return &calls
 }
 
-func TestActionsOnHighlightedDirectory(t *testing.T) {
+// TestActionsUseCurrentDirectory: whatever is highlighted (a directory or a
+// file), every action applies to the directory being browsed.
+func TestActionsUseCurrentDirectory(t *testing.T) {
 	keys := []struct {
-		key          rune
-		action       string
-		wantTarget   func(dir string) string
-		statusPrefix string
+		key    rune
+		action string
+		status string
 	}{
-		{'e', "explorer", func(d string) string { return filepath.Join(d, "alpha") }, "opened in Explorer: alpha"},
-		{'t', "terminal", func(d string) string { return filepath.Join(d, "alpha") }, "opened a terminal in: alpha"},
-		{'C', "editor", func(d string) string { return filepath.Join(d, "alpha") }, "opened in VS Code: alpha"},
-		{'p', "copy", func(d string) string { return filepath.Join(d, "alpha") }, "copied path: "},
-		{'n', "copy", func(string) string { return "alpha" }, "copied name: alpha"},
+		{'e', "explorer", "opened in Explorer"},
+		{'t', "terminal", "opened in a terminal"},
+		{'C', "editor", "opened in VS Code"},
+		{'p', "copy", "copied path: "},
 	}
 	for _, k := range keys {
-		t.Run(string(k.key), func(t *testing.T) {
-			m, dir := newTestModel(t)
-			calls := stubActions(&m)
+		for _, selected := range []string{"alpha", "charlie.txt"} {
+			t.Run(string(k.key)+"/"+selected, func(t *testing.T) {
+				m, dir := newTestModel(t)
+				calls := stubActions(&m)
+				m.selectName(selected)
 
-			m = press(t, m, key(tea.KeyF9))
-			if m.State() != StateActions {
-				t.Fatalf("F9: state = %v, want actions", m.State())
-			}
-			m = press(t, m, runeKey(k.key))
+				m = press(t, m, key(tea.KeyF9))
+				if m.State() != StateActions {
+					t.Fatalf("F9: state = %v, want actions", m.State())
+				}
+				m = press(t, m, runeKey(k.key))
 
-			if len(*calls) != 1 {
-				t.Fatalf("calls = %+v, want one", *calls)
-			}
-			c := (*calls)[0]
-			if c.action != k.action || c.target != k.wantTarget(dir) {
-				t.Errorf("call = %+v, want %s on %s", c, k.action, k.wantTarget(dir))
-			}
-			if k.action != "copy" && c.dir != filepath.Join(dir, "alpha") {
-				t.Errorf("working dir = %q, want the directory itself", c.dir)
-			}
-			if m.State() != StateBrowsing {
-				t.Errorf("state after action = %v, want browsing", m.State())
-			}
-			if !strings.HasPrefix(m.status, k.statusPrefix) {
-				t.Errorf("status = %q, want prefix %q", m.status, k.statusPrefix)
-			}
-			if m.Quitting() {
-				t.Error("an action quit the app")
-			}
-		})
+				if want := (actionCall{k.action, dir}); len(*calls) != 1 || (*calls)[0] != want {
+					t.Errorf("calls = %+v, want %+v", *calls, want)
+				}
+				if m.State() != StateBrowsing || m.Quitting() {
+					t.Errorf("state = %v quitting = %v, want browsing", m.State(), m.Quitting())
+				}
+				if got := m.listing.Entries[m.cursor].Name; got != selected {
+					t.Errorf("selection moved to %q", got)
+				}
+				if !strings.HasPrefix(m.status, k.status) {
+					t.Errorf("status = %q, want prefix %q", m.status, k.status)
+				}
+			})
+		}
 	}
 }
 
-func TestActionsOnFileUseItsFolder(t *testing.T) {
-	m, dir := newTestModel(t)
-	calls := stubActions(&m)
-	file := filepath.Join(dir, "charlie.txt")
-
-	m = press(t, m, key(tea.KeyEnd), key(tea.KeyF9), runeKey('e'))
-	m = press(t, m, key(tea.KeyF9), runeKey('c'))
-
-	want := []actionCall{
-		{"explorer", dir, dir},
-		{"editor", file, dir},
-	}
-	if len(*calls) != 2 || (*calls)[0] != want[0] || (*calls)[1] != want[1] {
-		t.Errorf("calls = %+v, want %+v", *calls, want)
-	}
-}
-
-func TestActionsOnEmptyDirectoryTargetCurrent(t *testing.T) {
-	dir := t.TempDir()
-	m, err := New(dir)
+func TestActionsInEmptyDirectory(t *testing.T) {
+	m, err := New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +96,7 @@ func TestActionsMenuKeys(t *testing.T) {
 	calls := stubActions(&m)
 
 	// Unbound keys do nothing and keep the menu open.
-	m = press(t, m, key(tea.KeyF9), runeKey('x'), key(tea.KeyDown))
+	m = press(t, m, key(tea.KeyF9), runeKey('x'), runeKey('n'), key(tea.KeyDown))
 	if m.State() != StateActions || len(*calls) != 0 || m.cursor != 0 {
 		t.Fatalf("state=%v calls=%v cursor=%d, want the menu unchanged", m.State(), *calls, m.cursor)
 	}
@@ -144,15 +119,15 @@ func TestActionsMenuKeys(t *testing.T) {
 func TestActionsReportErrors(t *testing.T) {
 	m, _ := newTestModel(t)
 	stubActions(&m)
-	m.actions.terminal = func(string, string) error { return platform.ErrNoProgram }
-	m.actions.explorer = func(string, string) error { return errors.New("boom") }
+	m.actions.terminal = func(string) error { return platform.ErrNoProgram }
+	m.actions.explorer = func(string) error { return errors.New("boom") }
 
 	m = press(t, m, key(tea.KeyF9), runeKey('t'))
-	if m.status != "opened a terminal in: no suitable program found" {
+	if m.status != "could not open in a terminal: no suitable program found" {
 		t.Errorf("status = %q", m.status)
 	}
 	m = press(t, m, key(tea.KeyF9), runeKey('e'))
-	if m.status != "opened in Explorer: boom" {
+	if m.status != "could not open in Explorer: boom" {
 		t.Errorf("status = %q", m.status)
 	}
 }
@@ -162,10 +137,8 @@ func TestCopyFallsBackToTerminalClipboard(t *testing.T) {
 	stubActions(&m)
 	m.actions.copyText = func(string) error { return platform.ErrNoProgram }
 
-	m = press(t, m, key(tea.KeyF9))
-	next, cmd := m.Update(runeKey('n'))
-	m = next.(Model)
-	if cmd == nil {
+	// Called directly: through Update the command is batched with a timer.
+	if cmd := m.copyPath(); cmd == nil {
 		t.Fatal("no OSC 52 fallback command was returned")
 	}
 	if !strings.Contains(m.status, "via the terminal") {
@@ -173,41 +146,31 @@ func TestCopyFallsBackToTerminalClipboard(t *testing.T) {
 	}
 }
 
-func TestActionsFromDriveList(t *testing.T) {
+func TestActionsUnavailableInDriveList(t *testing.T) {
 	m, _ := newTestModel(t)
 	calls := stubActions(&m)
 	m.enterDriveSelect()
-	if m.listing == nil || len(m.listing.Entries) == 0 {
-		t.Skip("no drives to act on")
+	if m.State() != StateDriveSelect {
+		t.Skip("no drive list on this platform")
 	}
-	drive := m.listing.Entries[m.cursor].Path
 
 	m = press(t, m, key(tea.KeyF9), runeKey('e'))
-	if len(*calls) != 1 || (*calls)[0].target != drive {
-		t.Errorf("calls = %+v, want Explorer on %s", *calls, drive)
+	if m.State() != StateDriveSelect || len(*calls) != 0 {
+		t.Errorf("state = %v calls = %+v, want F9 ignored in the drive list", m.State(), *calls)
 	}
-	if m.State() != StateDriveSelect {
-		t.Errorf("state = %v, want back in the drive list", m.State())
+	if footer := ansi.Strip(m.renderFooter()); strings.Contains(footer, "F9") {
+		t.Errorf("drive list footer %q still offers F9", footer)
 	}
 }
 
-func TestActionsFooter(t *testing.T) {
+func TestActionsFooterFits80Columns(t *testing.T) {
 	m, _ := newTestModel(t)
-	stubActions(&m)
 	m.width = 80
 	m = press(t, m, key(tea.KeyF9))
 
-	footer := ansi.Strip(m.renderFooter())
-	for _, want := range []string{"Actions: alpha", "[E]=Explorer", "[T]=Terminal", "[C]=Code", "[P]=Path", "[N]=Name", "[Esc]"} {
-		if !strings.Contains(footer, want) {
-			t.Errorf("footer %q lacks %q", footer, want)
-		}
-	}
-
-	m.target.name = strings.Repeat("very-long-name-", 10)
-	footer = ansi.Strip(m.renderFooter())
-	if !strings.Contains(footer, "[Esc]") || !strings.Contains(footer, "…") {
-		t.Errorf("long name: footer %q should truncate the name and keep the keys", footer)
+	want := "This folder: [E]=Explorer [T]=Terminal [C]=VS Code [P]=Copy path [Esc]=Close"
+	if got := strings.TrimRight(ansi.Strip(m.renderFooter()), " "); got != want {
+		t.Errorf("footer = %q, want %q", got, want)
 	}
 }
 
@@ -216,8 +179,8 @@ func TestConfiguredOpenersReplaceDefaults(t *testing.T) {
 	if a.editorLabel != "Editor" {
 		t.Errorf("editor label = %q, want Editor", a.editorLabel)
 	}
-	if b := newActionSet(nil); b.editorLabel != "Code" {
-		t.Errorf("default editor label = %q, want Code", b.editorLabel)
+	if b := newActionSet(nil); b.editorLabel != "VS Code" {
+		t.Errorf("default editor label = %q, want VS Code", b.editorLabel)
 	}
 }
 

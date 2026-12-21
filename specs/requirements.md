@@ -79,9 +79,10 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-DISP-3`  | Entry rows show the attribute mask, modification time, name, and (for files) human-readable size. |
 | `FR-DISP-4`  | Directories, files, symlinks, and drives are visually distinguishable. |
 | `FR-DISP-5`  | The selected entry is clearly highlighted. |
-| `FR-DISP-6`  | The footer shows the primary key hints. |
+| `FR-DISP-6`  | The footer shows the primary key hints, function keys first and in numeric order. |
 | `FR-DISP-7`  | Sizes use standard IEC units (`B`, `KiB`, `MiB`, `GiB`, …). |
 | `FR-DISP-8`  | Control characters in names and paths are displayed as `?`, so names cannot inject terminal escape sequences. |
+| `FR-DISP-9`  | Status messages replace the key hints for 2 seconds (5 seconds for errors) or until the next key press in the listing; an earlier message's timer never removes a later message. |
 
 ### 1.7 Help
 
@@ -122,7 +123,7 @@ Requirement IDs are stable references used by the test suite and by
 | `FR-CONF-3`   | The initial sort mode is configurable. |
 | `FR-CONF-4`   | Mouse support is configurable and off by default. |
 | `FR-CONF-5`   | An invalid configuration file, theme, sort value, or opener is a usage error. |
-| `FR-CONF-6`   | `openers` can replace the programs of the Explorer, terminal, and editor actions with an argument array in which `{path}` is replaced by the target; no shell is involved. |
+| `FR-CONF-6`   | `openers` can replace the programs of the Explorer, terminal, and editor actions with an argument array in which `{path}` is replaced by the current directory; no shell is involved. |
 | `FR-MOUSE-1`  | With mouse enabled, the wheel moves the selection and scrolls the help screen. |
 | `FR-MOUSE-2`  | With mouse enabled, left-clicking an entry selects it. |
 
@@ -165,9 +166,9 @@ Requirement IDs are stable references used by the test suite and by
 
 | ID          | Requirement |
 | ----------- | ----------- |
-| `FR-ACT-1`  | F9 opens an action menu, in the footer, for the highlighted entry (the current directory when the listing is empty), from browsing and from the drive list. |
-| `FR-ACT-2`  | The menu offers: show in the file manager (`E`), open a terminal (`T`), open in the editor (`C`), copy the full path (`P`), and copy the name (`N`); Esc or F9 closes it and other keys are ignored. |
-| `FR-ACT-3`  | For a file, the file manager and terminal use its folder; programs start in that folder. |
+| `FR-ACT-1`  | F9 opens an action menu, in the footer, for the current directory, whatever entry is highlighted. It is not available in the drive list. |
+| `FR-ACT-2`  | The menu offers: show in the file manager (`E`), open a terminal (`T`), open in the editor (`C`), and copy the full path (`P`); Esc or F9 closes it and other keys are ignored. |
+| `FR-ACT-3`  | Programs start with the current directory as their working directory. |
 | `FR-ACT-4`  | Programs start detached, in their own window, without a command interpreter, resolved on `PATH` only (never from the current directory); on Windows the editor is `Code.exe`, never the `code.cmd` script, and Windows Terminal receives the folder as its working directory, not as an argument. |
 | `FR-ACT-5`  | Actions keep jcd running and report their result or error on the status line. |
 | `FR-ACT-6`  | Copying uses the native clipboard and falls back to the terminal clipboard (OSC 52) when no clipboard tool exists. |

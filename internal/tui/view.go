@@ -13,9 +13,9 @@ import (
 
 const dateLayout = "2006/01/02 15:04:05"
 
-const footerKeys = "[Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F9]=Actions [F1]=Help [ESC]=Quit"
+const footerKeys = "[F1]=Help [F3]=Search [F4]=Quick [F9]=Actions [Enter]=Open [Bksp]=Up [ESC]=Quit"
 
-const footerDriveKeys = "[↑↓]=Select [Enter]=Open [F9]=Actions [F1]=Help [ESC]=Quit"
+const footerDriveKeys = "[F1]=Help [↑↓]=Select [Enter]=Open [ESC]=Quit"
 
 // View implements tea.Model.
 func (m Model) View() tea.View {

@@ -305,13 +305,13 @@ func (m *Model) toggleCurrentFavorite() {
 	on := !m.history.IsFavorite(m.dir)
 	m.history.SetFavorite(m.dir, on)
 	if err := m.history.Save(); err != nil {
-		m.status = "favorites: " + err.Error()
+		m.setError("favorites: " + err.Error())
 		return
 	}
 	if on {
-		m.status = "★ added to favorites"
+		m.setStatus("★ added to favorites")
 	} else {
-		m.status = "removed from favorites"
+		m.setStatus("removed from favorites")
 	}
 }
 

@@ -17,7 +17,7 @@
 │   F3                        Start a search (or start typing)                 │
 │   F4                        Open Quick Access                                │
 │   F5                        Refresh the listing                              │
-│   F9                        Actions on the highlighted entry                 │
+│   F9                        Actions on the current folder                    │
 │   Ctrl+D                    Toggle the current directory as a                │
 │                             favorite (header shows ★)                        │
 │ [Up/Down/PgUp/PgDn]=Scroll  [F1]/[Esc]=Close                                 │

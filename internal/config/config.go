@@ -20,7 +20,7 @@ type Config struct {
 	Mouse bool   `json:"mouse"`
 	// Openers replaces the programs used by the directory actions (F9). Each
 	// value is a program followed by its arguments; "{path}" in an argument is
-	// replaced by the target. No shell is involved.
+	// replaced by the current directory. No shell is involved.
 	Openers map[string][]string `json:"openers"`
 }
 

@@ -173,7 +173,7 @@ It is read from `--config <path>`, `JCD_CONFIG`, or the user config directory
 - `mouse`: `true` enables wheel scrolling and click-to-select. Off by default
   so native terminal text selection keeps working.
 - `openers` (optional): replace the program behind an `F9` action. Each value
-  is the program and its arguments; `{path}` is replaced by the target. No
+  is the program and its arguments; `{path}` is replaced by the current folder. No
   shell is involved, so paths with `&`, `%`, or `;` are safe:
 
   ```json
@@ -185,8 +185,8 @@ It is read from `--config <path>`, `JCD_CONFIG`, or the user config directory
   }
   ```
 
-  Valid names are `explorer`, `terminal`, and `editor`. For `explorer` and
-  `terminal`, `{path}` is the folder; programs always start in that folder.
+  Valid names are `explorer`, `terminal`, and `editor`. Programs always start in the
+  current folder.
 
 A missing config file is fine; an invalid one is a usage error. Sizes are shown
 in IEC units (`B`, `KiB`, `MiB`, `GiB`, …).
@@ -219,7 +219,7 @@ history instead of overwriting it.
 | F3 | Enter search mode (typing selects the first match) |
 | F4 | Open Quick Access |
 | F5 | Refresh the listing |
-| F9 | Actions on the highlighted entry: **E**xplorer, **T**erminal, VS **C**ode, copy **P**ath, copy **N**ame |
+| F9 | Actions on the current folder: **E**xplorer, **T**erminal, VS **C**ode, copy **P**ath (not in the drive list) |
 | Type a character | Enter search mode seeded with that character |
 | Enter (search) | Open the selected entry, then leave search |
 | Tab / Shift+Tab (search) | Next / previous match |

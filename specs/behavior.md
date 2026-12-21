@@ -19,14 +19,14 @@ The TUI is a small state machine:
 | `drive-select`| Windows drive-selection screen. |
 | `quick-access`| Quick Access popup for tracked directories. |
 | `confirm-run` | Confirmation prompt before launching an executable file. |
-| `actions`     | Action menu for the highlighted entry (F9). |
+| `actions`     | Action menu for the current directory (F9). |
 
 Esc in `searching` returns to `browsing`; Esc in `browsing` quits. F1 toggles
 `help`. Backspace at a drive root switches to `drive-select`. F4 opens
 `quick-access` from `browsing`; Esc there closes it and returns to `browsing`.
 Enter on an executable file switches to `confirm-run`; answering returns to
-`browsing`. F9 opens `actions` from `browsing` or `drive-select`; choosing an
-action or pressing Esc returns to the state it came from. Ctrl+C cancels the
+`browsing`. F9 opens `actions` from `browsing` only; choosing an
+action or pressing Esc returns to `browsing`. Ctrl+C cancels the
 session from **every** state (see §7.1).
 
 ## 2. Key bindings
@@ -48,7 +48,7 @@ session from **every** state (see §7.1).
 | `Ctrl+C`     | Cancel: quit without reporting a directory. |
 | `Ctrl+D`     | Toggle the current directory's favorite status (adding it to the history if needed). |
 | `F5`         | Refresh the listing, keeping the selection on the same name when it still exists. |
-| `F9`         | Open the action menu for the highlighted entry (§2.7). |
+| `F9`         | Open the action menu for the current directory (§2.7). |
 
 Keys already bound to an action keep it: only visible, printable, non-space
 characters that are not otherwise mapped start a search (so `?` still toggles
@@ -86,7 +86,6 @@ character, which seeds the query.
 | `Enter`| Navigate to the selected drive root. |
 | `F1` / `?` | Toggle help; closing it returns here. |
 | `F5`   | Re-enumerate the drives. |
-| `F9`   | Open the action menu for the selected drive (§2.7). |
 | `Esc`  | Quit and report the last browsed directory. |
 
 When the drive list opens, the drive that was just left is selected.
@@ -143,31 +142,27 @@ The same rule applies when Enter is pressed in search mode.
 
 ### 2.7 Directory actions
 
-`F9` acts on the **highlighted entry**, or on the current directory when the
-listing is empty. The footer becomes
-`Actions: <name>` with the keys `[E]=Explorer [T]=Terminal [C]=Code [P]=Path
-[N]=Name [Esc]` (`[C]=Editor` when an editor opener is configured); the name is
-truncated first when space is short. The listing stays visible and the
-selection does not move.
+`F9` acts on the **current directory**: the one shown in the header. The
+highlighted entry plays no part. The footer becomes
+`This folder: [E]=Explorer [T]=Terminal [C]=VS Code [P]=Copy path [Esc]=Close`
+(`[C]=Editor` when an editor opener is configured). The listing stays visible
+and the selection does not move. The drive list has no current directory, so
+`F9` does nothing there.
 
 | Key | Action |
 | --- | ------ |
-| `E` | Show the target in the file manager (File Explorer on Windows). |
-| `T` | Open a terminal window in the target. |
-| `C` | Open the target in Visual Studio Code (or the configured editor). |
-| `P` | Copy the target's full path to the clipboard. |
-| `N` | Copy the target's name to the clipboard. |
+| `E` | Show the directory in the file manager (File Explorer on Windows). |
+| `T` | Open a terminal window in the directory. |
+| `C` | Open the directory in Visual Studio Code (or the configured editor). |
+| `P` | Copy the directory's full path to the clipboard. |
 | `Esc` / `F9` | Close the menu. |
 | `Ctrl+C` | Cancel the session. |
 | Any other key | Ignored; the menu stays. |
 
-- For a **file**, `E` and `T` use the folder that contains it; `C`, `P`, and
-  `N` use the file itself. Every program starts with that folder as its
-  working directory.
+- Every program starts with the current directory as its working directory.
 - Choosing an action closes the menu and keeps jcd running. The status line
-  reports the result (for example `opened in Explorer: docs`, `copied path:
-  C:\work\docs`) or the error (`opened a terminal in: no suitable program
-  found`).
+  reports the result (`opened in Explorer`, `copied path: C:\work\docs`) or the
+  error (`could not open in a terminal: no suitable program found`); see §5.3.
 - Programs are started detached, in their own window (a new console on
   Windows), and never through a command interpreter: the path reaches the
   program as a single argument or as the working directory, so characters such
@@ -237,14 +232,15 @@ Rules that apply to every mode:
 <path>                                                      <- row 1
 <N> directories, <M> files; <size> used.      [F2]=... <pos>/<total>  <- row 2
 <entry rows>                                                <- rows 3..H-1
-[F1]=Show help [ESC]=Quit                 Search: <pattern>  <- row H
+<key hints, status message, or prompt>                      <- row H
 ```
 
 - The browsing footer lists
-  `[Enter]=Open [Bksp]=Up [F3]=Search [F4]=Quick [F9]=Actions [F1]=Help [ESC]=Quit`
-  (the arrow keys are not listed, to leave room for `F9`); the drive list shows
-  `[↑↓]=Select [Enter]=Open [F9]=Actions [F1]=Help [ESC]=Quit`. A status
-  message replaces the hints until the next key press.
+  `[F1]=Help [F3]=Search [F4]=Quick [F9]=Actions [Enter]=Open [Bksp]=Up [ESC]=Quit`:
+  function keys first, in numeric order (`F2` is on row 2; the arrow keys and
+  `F5` are not listed, for lack of room). The drive list shows
+  `[F1]=Help [↑↓]=Select [Enter]=Open [ESC]=Quit`. A status message temporarily
+  replaces the hints (§5.3).
 - When the path is wider than the terminal, it is abbreviated as
   `<leading>[...]<trailing>`.
 - When the current directory is a favorite, the path is prefixed with `★ `;
@@ -321,6 +317,19 @@ C:\...\doccompose\backend
 
 Segment names are not cut while a shorter segment combination still fits. Only
 as a last resort is the leaf itself truncated.
+
+### 5.3 Status messages
+
+Results and errors appear in the footer, in place of the key hints:
+
+- A **notification** (for example `copied path: ...`, `not launched`,
+  `refreshed`, `sorted by ...`) disappears after **2 seconds**.
+- An **error** (for example a directory that cannot be read, or a program that
+  cannot be opened) disappears after **5 seconds**, to leave time to read it.
+- A key press in the listing or the drive list, or a click on an entry, clears
+  the message at once.
+- Each message has its own full duration: the timer of an earlier message never
+  removes a later one, even when both have the same text.
 
 ## 6. Size formatting
 
@@ -508,9 +517,8 @@ An invalid file, theme, sort value, or opener is a usage error (exit code `2`).
 
 `openers` replaces the program behind a directory action (§2.7). Each value is
 the program followed by its arguments; every `{path}` in an argument is
-replaced by the target (the folder for `explorer` and `terminal`, the entry for
-`editor`). The program is looked up on `PATH` and started in the target's
-folder, without a shell. An unknown opener name, an empty array, or an empty
+replaced by the current directory. The program is looked up on `PATH` and
+started in that directory, without a shell. An unknown opener name, an empty array, or an empty
 program name is invalid. For example:
 
 ```json

@@ -84,7 +84,6 @@ func TestSnapshots(t *testing.T) {
 		{"actions", func(m *Model) {
 			m.cursor = 1
 			m.state = StateActions
-			m.target = actionTarget{path: "/demo/project/docs", folder: "/demo/project/docs", name: "docs"}
 		}},
 		{"too_small", func(m *Model) {
 			m.width = 40

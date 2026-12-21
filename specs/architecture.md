@@ -105,13 +105,17 @@ Follows the Elm architecture:
 - `Model` holds the current `Listing`, cursor/offset, sort mode, search query,
   active theme, mouse flag, the tracked-directory store, and the active state
   (`browsing`, `searching`, `help`, `drive-select`, `quick-access`,
-  `confirm-run`). OS actions are injected as functions (`openFile`,
-  `isExecutable`, `probePath`) so tests never launch programs or touch real
+  `confirm-run`, `actions`). OS actions are injected as functions (`openFile`,
+  `isExecutable`, `probePath`, `actions`) so tests never launch programs or touch real
   history locations.
 - Quitting has two outcomes: `quit` (Esc, Quick Access Enter) sets `ChosenDir`;
   `cancel` (Ctrl+C) sets `Cancelled` and leaves `ChosenDir` empty. `cmd/jcd`
   prints and records nothing for a cancelled session.
 - `Update` handles key, mouse, and resize messages, switching on state.
+- Status messages are set only through `setStatus` and `setError`, which number
+  each message. `Update` starts one timer per new message; the timer's
+  `statusExpiredMsg` carries that number and is ignored when a newer message
+  has replaced it.
 - `View` renders the header, entry viewport, and footer with Lip Gloss and
   sets the terminal mouse mode when enabled.
 - The listing is a **hand-rolled viewport** for pixel-faithful columns. Help

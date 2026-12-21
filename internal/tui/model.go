@@ -42,7 +42,7 @@ const (
 	StateQuickAccess
 	// StateConfirmRun asks for confirmation before launching an executable.
 	StateConfirmRun
-	// StateActions offers actions on the highlighted entry (F9).
+	// StateActions offers actions on the current directory (F9).
 	StateActions
 )
 
@@ -91,7 +91,12 @@ type Model struct {
 	width  int
 	height int
 
-	status    string
+	// status is shown in the footer; set it with setStatus or setError, which
+	// also number it (statusSeq) so that it expires. See status.go.
+	status      string
+	statusSeq   int
+	statusError bool
+
 	quitting  bool
 	cancelled bool
 	chosen    string
@@ -99,11 +104,8 @@ type Model struct {
 	// confirmPath is the executable awaiting confirmation in StateConfirmRun.
 	confirmPath string
 
-	// actions runs the directory actions; target is what they apply to while
-	// StateActions is active, and actionsReturn the state to go back to.
-	actions       actionSet
-	target        actionTarget
-	actionsReturn State
+	// actions runs the directory actions (F9).
+	actions actionSet
 
 	theme Theme
 	mouse bool
@@ -267,12 +269,12 @@ func (m *Model) enter() {
 	switch e.Kind {
 	case fsentry.KindDir, fsentry.KindDrive:
 		if err := m.loadDir(e.Path); err != nil {
-			m.status = err.Error()
+			m.setError(err.Error())
 		}
 	case fsentry.KindSymlink:
 		if info, err := os.Stat(e.Path); err == nil && info.IsDir() {
 			if err := m.loadDir(e.Path); err != nil {
-				m.status = err.Error()
+				m.setError(err.Error())
 			}
 			return
 		}
@@ -289,7 +291,7 @@ func (m *Model) openSelected() {
 	}
 	e := m.listing.Entries[m.cursor]
 	if err := m.loadDir(e.Path); err != nil {
-		m.status = err.Error()
+		m.setError(err.Error())
 		return
 	}
 	m.state = StateBrowsing
@@ -309,7 +311,7 @@ func (m *Model) openEntry(e fsentry.Entry) {
 
 func (m *Model) launch(path string) {
 	if err := m.openFile(path); err != nil {
-		m.status = "open: " + err.Error()
+		m.setError("open: " + err.Error())
 	}
 }
 
@@ -326,7 +328,7 @@ func (m *Model) confirmRun() {
 func (m *Model) declineRun() {
 	m.confirmPath = ""
 	m.state = StateBrowsing
-	m.status = "not launched"
+	m.setStatus("not launched")
 }
 
 // goUp moves to the parent directory and selects the directory it came from,
@@ -339,7 +341,7 @@ func (m *Model) goUp() {
 		return
 	}
 	if err := m.loadDir(parent); err != nil {
-		m.status = err.Error()
+		m.setError(err.Error())
 		return
 	}
 	m.selectName(child)
@@ -369,7 +371,7 @@ func sameName(a, b string) bool {
 func (m *Model) enterDriveSelect() {
 	drives, err := platform.Drives()
 	if err != nil {
-		m.status = err.Error()
+		m.setError(err.Error())
 		return
 	}
 	listing := &fsentry.Listing{
@@ -394,7 +396,7 @@ func (m *Model) cycleSort() {
 		fsentry.Sort(m.listing.Entries, m.sortMode)
 	}
 	m.setCursor(0)
-	m.status = "sorted by " + m.sortMode.String()
+	m.setStatus("sorted by " + m.sortMode.String())
 }
 
 func (m *Model) startSearch() {
@@ -454,7 +456,7 @@ func (m *Model) jumpNextMatch(direction int) {
 	}
 	matches := fsentry.Matches(m.listing.Entries, m.search.Value())
 	if len(matches) == 0 {
-		m.status = "no matches"
+		m.setStatus("no matches")
 		return
 	}
 	current := -1

@@ -107,10 +107,14 @@ Quick Access now filters as you type, so the favorite toggle moved from `F` to
 being browsed.
 
 ### 3.9.2 Directory actions and refresh
-`F9` opens an action menu for the highlighted entry (Explorer, terminal, VS
-Code, copy path, copy name), and `F5` refreshes the listing (1.4.0). The legacy
-app had neither. To make room, the browsing footer no longer lists the arrow
-keys.
+`F9` opens an action menu for the current directory (Explorer, terminal, VS
+Code, copy path), and `F5` refreshes the listing (1.4.0). The legacy app had
+neither. To make room, the browsing footer no longer lists the arrow keys; it
+lists the function keys first, in numeric order.
+
+### 3.9.3 Status messages
+Status messages now expire (2 seconds, or 5 for errors) and the key hints
+return; in 1.3 they stayed until the next key press.
 
 ### 3.10 Opening files safely
 Like the legacy app, the port opens files with `ShellExecute`. Earlier Go

@@ -8,8 +8,17 @@ import (
 	"jcd-go/internal/fsentry"
 )
 
-// Update implements tea.Model.
+// Update implements tea.Model. It starts the timer of any status message that
+// handling msg produced.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.handle(msg)
+	if n, ok := next.(Model); ok && !n.quitting && n.status != "" && n.statusSeq != m.statusSeq {
+		cmd = tea.Batch(cmd, n.statusTimer())
+	}
+	return next, cmd
+}
+
+func (m Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -23,6 +32,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.state == StateQuickAccess {
 			m.ensureQuickVisible()
 		}
+		return m, nil
+
+	case statusExpiredMsg:
+		m.expireStatus(msg.seq)
 		return m, nil
 
 	case tea.KeyPressMsg:
@@ -201,8 +214,6 @@ func (m Model) updateDriveSelect(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.startHelp(StateDriveSelect)
 	case "f5":
 		m.refresh()
-	case "f9":
-		m.openActions()
 	}
 	return m, nil
 }
@@ -223,7 +234,7 @@ func (m Model) updateSearching(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.listing == nil || len(fsentry.Matches(m.listing.Entries, query)) == 0 {
 			// Never open an entry the query does not match.
-			m.status = "no matches"
+			m.setStatus("no matches")
 			return m, nil
 		}
 		m.exitSearch()

@@ -25,7 +25,7 @@ Commands:
   F3                        Start a search (or start typing)
   F4                        Open Quick Access
   F5                        Refresh the listing
-  F9                        Actions on the highlighted entry
+  F9                        Actions on the current folder
   Ctrl+D                    Toggle the current directory as a
                             favorite (header shows ★)
 
@@ -51,14 +51,13 @@ Quick Access (F4):
     Esc         Clear the filter, or close the popup
 
 Actions (F9):
-  Act on the highlighted entry (the current directory when the
-  listing is empty). For a file, Explorer and the terminal use its
-  folder.
+  Act on the current folder (the one shown at the top), whatever
+  entry is highlighted. Not available in the drive list.
     E           Open in File Explorer
     T           Open a terminal there (Windows Terminal or
                 PowerShell)
     C           Open in VS Code (or the configured editor)
-    P / N       Copy the full path / the name
+    P           Copy the full path
     Esc         Close the menu
 
 Jump from the command line:
