@@ -1,11 +1,16 @@
 # JCD — Terminal Directory Navigator
 
-A modern Go port of the PowerBASIC **JVA Directory Navigator** (v1.2, 2010).
+**Find the folder. Land there.** Browse with a few keystrokes, or jump straight
+back to a folder you have used before. When you leave JCD, your shell is already
+there.
+
+![Finding a nested folder with cd and ls, then reaching the same folder by typing a few letters in JCD](docs/media/jcd-demo.gif)
 
 JCD shows a directory listing in the terminal, lets you navigate the
 filesystem with the keyboard, and — on exit — reports the final directory back
 to a thin shell wrapper so the wrapper can change the shell's working
-directory.
+directory. It is a modern Go port of the PowerBASIC **JVA Directory Navigator**
+(v1.2, 2010).
 
 > **Status:** released (`1.5.0`). The interactive TUI is implemented:
 > browsing, navigation, sort cycling, search, file opening (with confirmation
@@ -148,6 +153,8 @@ the executable would when run directly.
 `jcd` remembers the directories you choose (see [Quick Access](#configuration)),
 so you can jump back to one without opening the interface:
 
+![Visiting a folder once, jumping back to it with "jcd pay", then choosing between two matches with "jcd bill back"](docs/media/jcd-jump.gif)
+
 ```powershell
 jcd backend              # best match whose folder name contains "backend"
 jcd doc back             # several terms, in order; the last one is in the folder name
@@ -216,6 +223,8 @@ is stored separately in `%AppData%\jcd\tracked.json`, next to the config file,
 so the user-authored configuration is never rewritten. Up to 100 directories
 are kept, favoring favorites, then frequently used, then recently used entries.
 
+![Marking a favorite with Ctrl+D, then opening Quick Access with F4, filtering the list, and jumping to a folder](docs/media/jcd-quick-access.gif)
+
 The history is written atomically and merged on save, so several JCD windows
 can run at once without losing each other's changes. Favorites are never
 removed automatically, and directories on drives or shares that are currently
@@ -280,6 +289,7 @@ internal/tui/       Bubble Tea model, update, view, and styles
 internal/integration/ end-to-end wrapper tests
 scripts/            shell wrappers, installer, and release tooling
 specs/              living product specifications
+docs/media/         demo GIFs used in this README
 legacy-app/         original PowerBASIC sources — reference only, never modified
 ```
 
